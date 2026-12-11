@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RepairItem, RepairStatus } from '@/types/repair';
-import { Search, Filter, Plus, Smartphone, Phone, Printer, MessageSquare, Edit, Trash2, CheckCircle, Clock, Wrench } from 'lucide-react';
+import { Search, Filter, Plus, Smartphone, Phone, Printer, MessageSquare, Edit, Trash2, CheckCircle, Clock, Wrench, Copy, Check } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface TicketsTabProps {
   tickets: RepairItem[];
@@ -10,6 +11,7 @@ interface TicketsTabProps {
   onSelectTicket: (ticket: RepairItem) => void;
   onPrintReceipt: (ticket: RepairItem) => void;
   onSendWhatsApp: (ticket: RepairItem) => void;
+  onOpenTracking: (ticketNumber: string) => void;
 }
 
 const allStatuses: RepairStatus[] = [
@@ -29,15 +31,15 @@ export default function TicketsTab({
   onSelectTicket,
   onPrintReceipt,
   onSendWhatsApp,
+  onOpenTracking,
 }: TicketsTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [brandFilter, setBrandFilter] = useState<string>('الكل');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Unique brands
   const brands = ['الكل', ...Array.from(new Set(tickets.map(t => t.deviceBrand)))];
 
-  // Filter logic
   const filteredTickets = tickets.filter(ticket => {
     const matchesSearch = 
       ticket.ticketNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -51,6 +53,14 @@ export default function TicketsTab({
 
     return matchesSearch && matchesStatus && matchesBrand;
   });
+
+  const handleCopyTrackingLink = (ticketNumber: string, id: string) => {
+    const url = `${window.location.origin}?track=${ticketNumber}`;
+    navigator.clipboard.writeText(url);
+    setCopiedId(id);
+    toast.success(`تم نسخ رابط التتبع للتذكرة ${ticketNumber}`);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   const getStatusBadge = (status: RepairStatus) => {
     switch (status) {
@@ -73,7 +83,6 @@ export default function TicketsTab({
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header & Actions */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-foreground">إدارة تذاكر صيانة الهواتف 📱</h2>
@@ -90,10 +99,8 @@ export default function TicketsTab({
         </button>
       </div>
 
-      {/* Search & Filter Bar */}
       <div className="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {/* Search Input */}
           <div className="relative md:col-span-1">
             <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
@@ -105,7 +112,6 @@ export default function TicketsTab({
             />
           </div>
 
-          {/* Status Filter */}
           <div>
             <select
               value={statusFilter}
@@ -119,7 +125,6 @@ export default function TicketsTab({
             </select>
           </div>
 
-          {/* Brand Filter */}
           <div>
             <select
               value={brandFilter}
@@ -135,13 +140,12 @@ export default function TicketsTab({
         </div>
       </div>
 
-      {/* Tickets Table / Cards */}
       <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-sm">
             <thead className="bg-muted/50 text-muted-foreground uppercase text-xs border-b border-border">
               <tr>
-                <th className="px-5 py-3.5 font-semibold">رقم التذكرة</th>
+                <th className="px-5 py-3.5 font-semibold">رقم التذكرة والتتبع</th>
                 <th className="px-5 py-3.5 font-semibold">العميل ورقم الهاتف</th>
                 <th className="px-5 py-3.5 font-semibold">الموديل والعطل</th>
                 <th className="px-5 py-3.5 font-semibold">التكلفة المتوقعة</th>
@@ -156,18 +160,36 @@ export default function TicketsTab({
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Wrench className="w-10 h-10 text-muted-foreground/40" />
                       <p className="font-medium text-base">لا توجد تذاكر مطابقة لبحثك</p>
-                      <p className="text-xs text-muted-foreground">جرب تغيير كلمات البحث أو إزالة الفلاتر</p>
                     </div>
                   </td>
                 </tr>
               ) : (
                 filteredTickets.map((ticket) => (
                   <tr key={ticket.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-5 py-4 font-bold text-primary">
-                      {ticket.ticketNumber}
-                      <div className="text-[11px] text-muted-foreground font-normal">
-                        {new Date(ticket.createdAt).toLocaleDateString('ar-SA')}
-                      </div>
+                    <td className="px-5 py-4">
+                      <button
+                        onClick={() => onOpenTracking(ticket.ticketNumber)}
+                        className="font-bold text-primary hover:underline font-mono text-left block"
+                      >
+                        {ticket.ticketNumber}
+                      </button>
+                      <button
+                        onClick={() => handleCopyTrackingLink(ticket.ticketNumber, ticket.id)}
+                        className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-1 mt-1"
+                        title="نسخ رابط تتبع العميل"
+                      >
+                        {copiedId === ticket.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            <span className="text-emerald-600 font-semibold">تم النسخ</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>نسخ رابط التتبع</span>
+                          </>
+                        )}
+                      </button>
                     </td>
                     <td className="px-5 py-4">
                       <div className="font-medium text-foreground">{ticket.customerName}</div>
@@ -188,26 +210,15 @@ export default function TicketsTab({
                       <div className="text-xs text-muted-foreground truncate mt-0.5" title={ticket.faultDescription}>
                         العطل: {ticket.faultDescription}
                       </div>
-                      {ticket.technicianNotes && (
-                        <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
-                          ملاحظة: {ticket.technicianNotes}
-                        </div>
-                      )}
                     </td>
                     <td className="px-5 py-4">
-                      <div className="font-bold text-foreground">
+                      <div className="font-bold text-foreground font-mono">
                         {ticket.expectedCost} <span className="text-xs font-normal text-muted-foreground">ر.س</span>
                       </div>
-                      {ticket.sparePartsCost > 0 && (
-                        <div className="text-[11px] text-muted-foreground">
-                          قطع غيار: {ticket.sparePartsCost} ر.س
-                        </div>
-                      )}
                     </td>
                     <td className="px-5 py-4">
                       <div className="space-y-2">
                         {getStatusBadge(ticket.status)}
-                        {/* Status switcher dropdown */}
                         <select
                           value={ticket.status}
                           onChange={(e) => onUpdateStatus(ticket.id, e.target.value as RepairStatus)}
@@ -221,10 +232,9 @@ export default function TicketsTab({
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex items-center justify-center gap-2">
-                        {/* WhatsApp Notification */}
                         <button
                           onClick={() => onSendWhatsApp(ticket)}
-                          title="إرسال إشعار واتساب للعميل"
+                          title="إرسال إشعار واتساب"
                           className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-all flex items-center gap-1 text-xs font-medium"
                         >
                           <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
@@ -233,17 +243,15 @@ export default function TicketsTab({
                           <span className="hidden xl:inline">واتساب</span>
                         </button>
 
-                        {/* Print Receipt */}
                         <button
                           onClick={() => onPrintReceipt(ticket)}
-                          title="طباعة إيصال استلام"
+                          title="طباعة إيصال"
                           className="p-2 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-all flex items-center gap-1 text-xs font-medium"
                         >
                           <Printer className="w-4 h-4" />
                           <span className="hidden xl:inline">طباعة</span>
                         </button>
 
-                        {/* Edit button */}
                         <button
                           onClick={() => onSelectTicket(ticket)}
                           title="تعديل"
@@ -252,7 +260,6 @@ export default function TicketsTab({
                           <Edit className="w-4 h-4" />
                         </button>
 
-                        {/* Delete button */}
                         <button
                           onClick={() => {
                             if (confirm(`هل أنت متأكد من حذف التذكرة ${ticket.ticketNumber}؟`)) {

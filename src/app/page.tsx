@@ -8,6 +8,8 @@ import DashboardTab from '@/components/DashboardTab';
 import TicketsTab from '@/components/TicketsTab';
 import InventoryTab from '@/components/InventoryTab';
 import SettingsTab from '@/components/SettingsTab';
+import ReportsTab from '@/components/ReportsTab';
+import TrackingTab from '@/components/TrackingTab';
 import AddEditTicketModal from '@/components/AddEditTicketModal';
 import PrintReceiptModal from '@/components/PrintReceiptModal';
 import WhatsAppModal from '@/components/WhatsAppModal';
@@ -15,6 +17,7 @@ import { Toaster, toast } from 'sonner';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [trackingInitialQuery, setTrackingInitialQuery] = useState<string>('');
 
   // State with LocalStorage persistence
   const [tickets, setTickets] = useState<RepairItem[]>(() => {
@@ -57,6 +60,18 @@ export default function Home() {
     return initialShopSettings;
   });
 
+  // Check URL params on mount for tracking query (e.g. ?track=REP-1001)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const trackVal = params.get('track');
+      if (trackVal) {
+        setTrackingInitialQuery(trackVal);
+        setActiveTab('tracking');
+      }
+    }
+  }, []);
+
   // Save to LocalStorage
   useEffect(() => {
     localStorage.setItem('mobile_repair_tickets', JSON.stringify(tickets));
@@ -84,7 +99,6 @@ export default function Home() {
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [ticketForWhatsApp, setTicketForWhatsApp] = useState<RepairItem | null>(null);
 
-  // Calculate next ticket number
   const nextTicketNumber = React.useMemo(() => {
     if (tickets.length === 0) return 'REP-1001';
     const numbers = tickets.map(t => {
@@ -95,10 +109,9 @@ export default function Home() {
     return `REP-${maxNum + 1}`;
   }, [tickets]);
 
-  // Ticket handlers
+  // Handlers
   const handleSaveTicket = (ticketData: Omit<RepairItem, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
     if (ticketData.id) {
-      // Edit existing
       setTickets(prev => prev.map(t => {
         if (t.id === ticketData.id) {
           const isDeliveredNow = ticketData.status === 'تم التسليم' && t.status !== 'تم التسليم';
@@ -113,7 +126,6 @@ export default function Home() {
       }));
       toast.success('تم تحديث بيانات التذكرة بنجاح');
     } else {
-      // Create new
       const newTicket: RepairItem = {
         id: 'TICKET-' + Date.now(),
         ticketNumber: ticketData.ticketNumber,
@@ -128,6 +140,9 @@ export default function Home() {
         status: ticketData.status,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        batteryLevel: ticketData.batteryLevel,
+        imei: ticketData.imei,
+        conditionChecklist: ticketData.conditionChecklist,
       };
       setTickets(prev => [newTicket, ...prev]);
       toast.success(`تم إنشاء التذكرة بنجاح برقم ${newTicket.ticketNumber}`);
@@ -155,12 +170,8 @@ export default function Home() {
     toast.success('تم حذف التذكرة بنجاح');
   };
 
-  // Inventory handlers
   const handleAddInventoryItem = (item: Omit<InventoryItem, 'id'>) => {
-    const newItem: InventoryItem = {
-      id: 'INV-' + Date.now(),
-      ...item,
-    };
+    const newItem: InventoryItem = { id: 'INV-' + Date.now(), ...item };
     setInventory(prev => [newItem, ...prev]);
     toast.success('تم إضافة قطعة الغيار للمخزون بنجاح');
   };
@@ -170,14 +181,10 @@ export default function Home() {
     toast.success('تم حذف القطعة من المخزون');
   };
 
-  // Expense handlers
   const handleAddExpense = (expense: Omit<ExpenseItem, 'id'>) => {
-    const newExp: ExpenseItem = {
-      id: 'EXP-' + Date.now(),
-      ...expense,
-    };
+    const newExp: ExpenseItem = { id: 'EXP-' + Date.now(), ...expense };
     setExpenses(prev => [newExp, ...prev]);
-    toast.success('تم تسجیل المصروف بنجاح');
+    toast.success('تم تسجيل المصروف بنجاح');
   };
 
   const handleDeleteExpense = (id: string) => {
@@ -189,7 +196,6 @@ export default function Home() {
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
       <Toaster position="top-center" richColors />
       
-      {/* Top Navbar */}
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -200,7 +206,6 @@ export default function Home() {
         }}
       />
 
-      {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {activeTab === 'dashboard' && (
           <DashboardTab
@@ -248,6 +253,10 @@ export default function Home() {
               setTicketForWhatsApp(ticket);
               setIsWhatsAppModalOpen(true);
             }}
+            onOpenTracking={(ticketNum) => {
+              setTrackingInitialQuery(ticketNum);
+              setActiveTab('tracking');
+            }}
           />
         )}
 
@@ -263,6 +272,22 @@ export default function Home() {
           />
         )}
 
+        {activeTab === 'reports' && (
+          <ReportsTab
+            tickets={tickets}
+            expenses={expenses}
+            shopSettings={shopSettings}
+          />
+        )}
+
+        {activeTab === 'tracking' && (
+          <TrackingTab
+            tickets={tickets}
+            shopSettings={shopSettings}
+            initialQuery={trackingInitialQuery}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <SettingsTab
             shopSettings={shopSettings}
@@ -271,7 +296,6 @@ export default function Home() {
         )}
       </main>
 
-      {/* Modals */}
       <AddEditTicketModal
         isOpen={isAddEditModalOpen}
         onClose={() => setIsAddEditModalOpen(false)}

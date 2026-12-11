@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { RepairItem, ShopSettings } from '@/types/repair';
-import { X, Send, MessageSquare } from 'lucide-react';
+import { X, Send } from 'lucide-react';
 
 interface WhatsAppModalProps {
   isOpen: boolean;
@@ -20,10 +20,12 @@ export default function WhatsAppModal({
 
   useEffect(() => {
     if (!ticket) return;
+    const trackingUrl = typeof window !== 'undefined' ? `${window.location.origin}?track=${ticket.ticketNumber}` : `?track=${ticket.ticketNumber}`;
+
     if (messageType === 'intake') {
-      setMessage(`مرحباً بك أ/ ${ticket.customerName} 📱\nنؤكد لك استلام جهازك (${ticket.deviceBrand} ${ticket.deviceModel}) في ${shopSettings.shopName}.\nرقم التذكرة: ${ticket.ticketNumber}\nالعطل المبلغ: ${ticket.faultDescription}\nالتكلفة المتوقعة: ${ticket.expectedCost} ر.س\n\nسنقوم بإبلاغك فور الانتهاء من فحص واصلاح الجهاز. شكراً لثقتكم بنا! 🛠️`);
+      setMessage(`مرحباً بك أ/ ${ticket.customerName} 📱\nنؤكد لك استلام جهازك (${ticket.deviceBrand} ${ticket.deviceModel}) في ${shopSettings.shopName}.\nرقم التذكرة: ${ticket.ticketNumber}\nالعطل المبلغ: ${ticket.faultDescription}\nالتكلفة المتوقعة: ${ticket.expectedCost} ر.س\n\nيمكنك تتبع حالة صيانة جهازك مباشرة عبر الرابط:\n${trackingUrl}\n\nشكراً لثقتكم بنا! 🛠️`);
     } else {
-      setMessage(`مرحباً بك أ/ ${ticket.customerName} 📱\nيسعدنا إبلاغك بأن هاتفك (${ticket.deviceBrand} ${ticket.deviceModel}) المرتبط بالتذكرة رقم (${ticket.ticketNumber}) قد أصبح (جاهز للاستلام).\n\nالمبلغ الإجمالي المطلوب: ${ticket.expectedCost} ر.س\n\nننتظر زيارتكم في مقر الورشة: ${shopSettings.shopAddress}\nهاتف: ${shopSettings.shopPhone}\nشكراً لثقتكم بنا! ⭐`);
+      setMessage(`مرحباً بك أ/ ${ticket.customerName} 📱\nيسعدنا إبلاغك بأن هاتفك (${ticket.deviceBrand} ${ticket.deviceModel}) المرتبط بالتذكرة رقم (${ticket.ticketNumber}) قد أصبح (جاهز للاستلام).\n\nالمبلغ الإجمالي المطلوب: ${ticket.expectedCost} ر.س\n\nننتظر زيارتكم في مقر الورشة: ${shopSettings.shopAddress}\nهاتف: ${shopSettings.shopPhone}\nرابط التتبع: ${trackingUrl}\nشكراً لثقتكم بنا! ⭐`);
     }
   }, [ticket, messageType, shopSettings]);
 
@@ -62,7 +64,6 @@ export default function WhatsAppModal({
         </div>
 
         <div className="p-6 space-y-4">
-          {/* Message Type Selector */}
           <div className="flex gap-2">
             <button
               type="button"
@@ -89,7 +90,7 @@ export default function WhatsAppModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5">محتوى رسالة الواتساب الجاهزة (يمكنك تعديلها قبل الإرسال)</label>
+            <label className="block text-xs font-medium text-muted-foreground mb-1.5">محتوى رسالة الواتساب الجاهزة (تتضمن رابط التتبع المباشر)</label>
             <textarea
               rows={8}
               value={message}
