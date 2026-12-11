@@ -1,0 +1,290 @@
+import React from 'react';
+import { RepairItem, InventoryItem, ExpenseItem } from '@/types/repair';
+import { 
+  Wrench, 
+  CheckCircle2, 
+  Truck, 
+  TrendingUp, 
+  DollarSign, 
+  AlertTriangle, 
+  Package, 
+  Clock, 
+  Smartphone, 
+  ArrowLeft,
+  Calendar
+} from 'lucide-react';
+
+interface DashboardTabProps {
+  tickets: RepairItem[];
+  inventory: InventoryItem[];
+  expenses: ExpenseItem[];
+  onOpenAddModal: () => void;
+  onSelectTicket: (ticket: RepairItem) => void;
+  onPrintReceipt: (ticket: RepairItem) => void;
+  onSendWhatsApp: (ticket: RepairItem) => void;
+  onChangeTab: (tab: string) => void;
+}
+
+export default function DashboardTab({
+  tickets,
+  inventory,
+  expenses,
+  onOpenAddModal,
+  onSelectTicket,
+  onPrintReceipt,
+  onSendWhatsApp,
+  onChangeTab,
+}: DashboardTabProps) {
+  // Calculations
+  const underRepairCount = tickets.filter(t => ['قيد الفحص', 'جاري الإصلاح', 'بانتظار قطعة غيار'].includes(t.status)).length;
+  const readyCount = tickets.filter(t => t.status === 'جاهز للتسليم').length;
+  
+  // Delivered today
+  const todayStr = new Date().toISOString().split('T')[0];
+  const deliveredTodayCount = tickets.filter(t => {
+    if (t.status !== 'تم التسليم') return false;
+    const dateToCheck = t.deliveredAt || t.updatedAt;
+    return dateToCheck.startsWith(todayStr);
+  }).length;
+
+  // Total Revenue (delivered tickets)
+  const deliveredTickets = tickets.filter(t => t.status === 'تم التسليم');
+  const totalRevenue = deliveredTickets.reduce((sum, t) => sum + t.expectedCost, 0);
+  const totalSparePartsCost = deliveredTickets.reduce((sum, t) => sum + t.sparePartsCost, 0);
+  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const netProfit = totalRevenue - totalSparePartsCost - totalExpenses;
+
+  // Low stock inventory count
+  const lowStockCount = inventory.filter(item => item.quantity <= item.minStock).length;
+
+  // Recent tickets (latest 5)
+  const recentTickets = [...tickets].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5);
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'قيد الفحص':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300">قيد الفحص</span>;
+      case 'جاري الإصلاح':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300">جاري الإصلاح</span>;
+      case 'بانتظار قطعة غيار':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300">بانتظار قطعة غيار</span>;
+      case 'جاهز للتسليم':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300">جاهز للتسليم</span>;
+      case 'تم التسليم':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 dark:bg-slate-800 dark:text-slate-300">تم التسليم</span>;
+      case 'مرفوض/لا يصلح':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300">مرفوض/لا يصلح</span>;
+      default:
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800">{status}</span>;
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Welcome Banner */}
+      <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-card rounded-2xl p-6 border border-border/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">مرحباً بك في لوحة تحكم ورشة الصيانة 🛠️</h2>
+          <p className="text-muted-foreground mt-1">
+            إليك ملخص سريع لحالة الأجهزة، الأرباح، والعمليات الجارية في الورشة اليوم.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onOpenAddModal}
+            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium text-sm shadow-sm hover:opacity-90 transition-all flex items-center gap-2"
+          >
+            <Wrench className="w-4 h-4" />
+            استلام جهاز جديد
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Stats Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 1. Under repair */}
+        <div className="bg-card rounded-2xl p-5 border border-border shadow-xs flex items-center justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-muted-foreground">أجهزة قيد الصيانة</p>
+            <h3 className="text-3xl font-extrabold text-foreground">{underRepairCount}</h3>
+            <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">تحت المتابعة والفحص</p>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <Clock className="w-6 h-6" />
+          </div>
+        </div>
+
+        {/* 2. Ready for pickup */}
+        <div className="bg-card rounded-2xl p-5 border border-border shadow-xs flex items-center justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-muted-foreground">جاهزة للتسليم</p>
+            <h3 className="text-3xl font-extrabold text-foreground">{readyCount}</h3>
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">بانتظار حضور العميل</p>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+        </div>
+
+        {/* 3. Delivered today */}
+        <div className="bg-card rounded-2xl p-5 border border-border shadow-xs flex items-center justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-muted-foreground">تم تسليمها اليوم</p>
+            <h3 className="text-3xl font-extrabold text-foreground">{deliveredTodayCount}</h3>
+            <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">أجهزة مُسلّمة بنجاح</p>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+            <Truck className="w-6 h-6" />
+          </div>
+        </div>
+
+        {/* 4. Net Profit & Revenue */}
+        <div className="bg-card rounded-2xl p-5 border border-border shadow-xs flex items-center justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-muted-foreground">صافي الأرباح (الإجمالي)</p>
+            <h3 className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+              {netProfit.toLocaleString()} <span className="text-xs font-normal">ر.س</span>
+            </h3>
+            <p className="text-xs text-muted-foreground">إيرادات: {totalRevenue.toLocaleString()} ر.س</p>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <TrendingUp className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Low stock alert if any */}
+      {lowStockCount > 0 && (
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-2xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">تنبيه انخفاض المخزون</h4>
+              <p className="text-xs text-rose-700 dark:text-rose-300">يوجد {lowStockCount} قطع غيار وصل الحد الأدنى للمخزون وتحتاج إعادة طلب.</p>
+            </div>
+          </div>
+          <button
+            onClick={() => onChangeTab('inventory')}
+            className="text-xs font-semibold bg-rose-600 text-white px-3.5 py-2 rounded-xl hover:bg-rose-700 transition-all"
+          >
+            إدارة المخزون
+          </button>
+        </div>
+      )}
+
+      {/* Recent Tickets Section */}
+      <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
+        <div className="p-5 border-b border-border flex items-center justify-between">
+          <div>
+            <h3 className="font-bold text-lg text-foreground">أحدث تذاكر الصيانة</h3>
+            <p className="text-xs text-muted-foreground">آخر الأجهزة المسجلة في النظام وحالتها الحالية</p>
+          </div>
+          <button
+            onClick={() => onChangeTab('tickets')}
+            className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
+          >
+            عرض كل التذاكر
+            <ArrowLeft className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-right text-sm">
+            <thead className="bg-muted/50 text-muted-foreground uppercase text-xs">
+              <tr>
+                <th className="px-5 py-3.5 font-semibold">رقم التذكرة</th>
+                <th className="px-5 py-3.5 font-semibold">العميل ورقم الهاتف</th>
+                <th className="px-5 py-3.5 font-semibold">الجهاز</th>
+                <th className="px-5 py-3.5 font-semibold">العطل</th>
+                <th className="px-5 py-3.5 font-semibold">التكلفة المتوقعة</th>
+                <th className="px-5 py-3.5 font-semibold">الحالة</th>
+                <th className="px-5 py-3.5 font-semibold text-center">إجراءات سريعة</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {recentTickets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="text-center py-8 text-muted-foreground">
+                    لا توجد تذاكر صيانة مسجلة بعد.
+                  </td>
+                </tr>
+              ) : (
+                recentTickets.map((ticket) => (
+                  <tr key={ticket.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-5 py-4 font-bold text-primary">{ticket.ticketNumber}</td>
+                    <td className="px-5 py-4">
+                      <div className="font-medium text-foreground">{ticket.customerName}</div>
+                      <div className="text-xs text-muted-foreground" dir="ltr">{ticket.customerPhone}</div>
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="font-medium text-foreground flex items-center gap-1.5">
+                        <Smartphone className="w-4 h-4 text-muted-foreground" />
+                        {ticket.deviceBrand} {ticket.deviceModel}
+                      </div>
+                    </td>
+                    <td className="px-5 py-4 text-muted-foreground max-w-xs truncate">{ticket.faultDescription}</td>
+                    <td className="px-5 py-4 font-semibold text-foreground">
+                      {ticket.expectedCost} <span className="text-xs text-muted-foreground font-normal">ر.س</span>
+                    </td>
+                    <td className="px-5 py-4">
+                      {getStatusBadge(ticket.status)}
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="flex items-center justify-center gap-2">
+                        <button
+                          onClick={() => onSendWhatsApp(ticket)}
+                          title="إشعار واتساب"
+                          className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 flex items-center justify-center transition-all"
+                        >
+                          <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                            <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                          </svg>
+                        </button>
+                        <button
+                          onClick={() => onPrintReceipt(ticket)}
+                          title="طباعة إيصال"
+                          className="w-8 h-8 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 flex items-center justify-center transition-all"
+                        >
+                          <PrinterIcon className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => onSelectTicket(ticket)}
+                          title="تعديل التفاصيل"
+                          className="w-8 h-8 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 flex items-center justify-center transition-all"
+                        >
+                          <EditIcon className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Small icon helper
+function PrinterIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="6 9 6 2 18 2 18 9"></polyline>
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+      <rect x="6" y="14" width="12" height="8"></rect>
+    </svg>
+  );
+}
+
+function EditIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+    </svg>
+  );
+}

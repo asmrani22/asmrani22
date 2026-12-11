@@ -1,65 +1,298 @@
-import Image from "next/image";
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, RepairStatus } from '@/types/repair';
+import { initialTickets, initialInventory, initialExpenses, initialShopSettings } from '@/data/initialData';
+import Navbar from '@/components/Navbar';
+import DashboardTab from '@/components/DashboardTab';
+import TicketsTab from '@/components/TicketsTab';
+import InventoryTab from '@/components/InventoryTab';
+import SettingsTab from '@/components/SettingsTab';
+import AddEditTicketModal from '@/components/AddEditTicketModal';
+import PrintReceiptModal from '@/components/PrintReceiptModal';
+import WhatsAppModal from '@/components/WhatsAppModal';
+import { Toaster, toast } from 'sonner';
 
 export default function Home() {
+  const [activeTab, setActiveTab] = useState<string>('dashboard');
+
+  // State with LocalStorage persistence
+  const [tickets, setTickets] = useState<RepairItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_tickets');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return initialTickets;
+  });
+
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_inventory');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return initialInventory;
+  });
+
+  const [expenses, setExpenses] = useState<ExpenseItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_expenses');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return initialExpenses;
+  });
+
+  const [shopSettings, setShopSettings] = useState<ShopSettings>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_settings');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return initialShopSettings;
+  });
+
+  // Save to LocalStorage
+  useEffect(() => {
+    localStorage.setItem('mobile_repair_tickets', JSON.stringify(tickets));
+  }, [tickets]);
+
+  useEffect(() => {
+    localStorage.setItem('mobile_repair_inventory', JSON.stringify(inventory));
+  }, [inventory]);
+
+  useEffect(() => {
+    localStorage.setItem('mobile_repair_expenses', JSON.stringify(expenses));
+  }, [expenses]);
+
+  useEffect(() => {
+    localStorage.setItem('mobile_repair_settings', JSON.stringify(shopSettings));
+  }, [shopSettings]);
+
+  // Modal states
+  const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);
+  const [ticketToEdit, setTicketToEdit] = useState<RepairItem | null>(null);
+
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [ticketToPrint, setTicketToPrint] = useState<RepairItem | null>(null);
+
+  const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
+  const [ticketForWhatsApp, setTicketForWhatsApp] = useState<RepairItem | null>(null);
+
+  // Calculate next ticket number
+  const nextTicketNumber = React.useMemo(() => {
+    if (tickets.length === 0) return 'REP-1001';
+    const numbers = tickets.map(t => {
+      const numStr = t.ticketNumber.replace(/[^0-9]/g, '');
+      return parseInt(numStr, 10) || 1000;
+    });
+    const maxNum = Math.max(...numbers, 1000);
+    return `REP-${maxNum + 1}`;
+  }, [tickets]);
+
+  // Ticket handlers
+  const handleSaveTicket = (ticketData: Omit<RepairItem, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+    if (ticketData.id) {
+      // Edit existing
+      setTickets(prev => prev.map(t => {
+        if (t.id === ticketData.id) {
+          const isDeliveredNow = ticketData.status === 'تم التسليم' && t.status !== 'تم التسليم';
+          return {
+            ...t,
+            ...ticketData,
+            updatedAt: new Date().toISOString(),
+            deliveredAt: isDeliveredNow ? new Date().toISOString() : t.deliveredAt,
+          };
+        }
+        return t;
+      }));
+      toast.success('تم تحديث بيانات التذكرة بنجاح');
+    } else {
+      // Create new
+      const newTicket: RepairItem = {
+        id: 'TICKET-' + Date.now(),
+        ticketNumber: ticketData.ticketNumber,
+        customerName: ticketData.customerName,
+        customerPhone: ticketData.customerPhone,
+        deviceBrand: ticketData.deviceBrand,
+        deviceModel: ticketData.deviceModel,
+        faultDescription: ticketData.faultDescription,
+        expectedCost: ticketData.expectedCost,
+        sparePartsCost: ticketData.sparePartsCost,
+        technicianNotes: ticketData.technicianNotes,
+        status: ticketData.status,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      setTickets(prev => [newTicket, ...prev]);
+      toast.success(`تم إنشاء التذكرة بنجاح برقم ${newTicket.ticketNumber}`);
+    }
+  };
+
+  const handleUpdateStatus = (ticketId: string, newStatus: RepairStatus) => {
+    setTickets(prev => prev.map(t => {
+      if (t.id === ticketId) {
+        const isDeliveredNow = newStatus === 'تم التسليم' && t.status !== 'تم التسليم';
+        return {
+          ...t,
+          status: newStatus,
+          updatedAt: new Date().toISOString(),
+          deliveredAt: isDeliveredNow ? new Date().toISOString() : t.deliveredAt,
+        };
+      }
+      return t;
+    }));
+    toast.success(`تم تحديث حالة التذكرة إلى: ${newStatus}`);
+  };
+
+  const handleDeleteTicket = (ticketId: string) => {
+    setTickets(prev => prev.filter(t => t.id !== ticketId));
+    toast.success('تم حذف التذكرة بنجاح');
+  };
+
+  // Inventory handlers
+  const handleAddInventoryItem = (item: Omit<InventoryItem, 'id'>) => {
+    const newItem: InventoryItem = {
+      id: 'INV-' + Date.now(),
+      ...item,
+    };
+    setInventory(prev => [newItem, ...prev]);
+    toast.success('تم إضافة قطعة الغيار للمخزون بنجاح');
+  };
+
+  const handleDeleteInventoryItem = (id: string) => {
+    setInventory(prev => prev.filter(i => i.id !== id));
+    toast.success('تم حذف القطعة من المخزون');
+  };
+
+  // Expense handlers
+  const handleAddExpense = (expense: Omit<ExpenseItem, 'id'>) => {
+    const newExp: ExpenseItem = {
+      id: 'EXP-' + Date.now(),
+      ...expense,
+    };
+    setExpenses(prev => [newExp, ...prev]);
+    toast.success('تم تسجیل المصروف بنجاح');
+  };
+
+  const handleDeleteExpense = (id: string) => {
+    setExpenses(prev => prev.filter(e => e.id !== id));
+    toast.success('تم حذف المصروف');
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
+      <Toaster position="top-center" richColors />
+      
+      {/* Top Navbar */}
+      <Navbar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        shopSettings={shopSettings}
+        onOpenAddModal={() => {
+          setTicketToEdit(null);
+          setIsAddEditModalOpen(true);
+        }}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {activeTab === 'dashboard' && (
+          <DashboardTab
+            tickets={tickets}
+            inventory={inventory}
+            expenses={expenses}
+            onOpenAddModal={() => {
+              setTicketToEdit(null);
+              setIsAddEditModalOpen(true);
+            }}
+            onSelectTicket={(ticket) => {
+              setTicketToEdit(ticket);
+              setIsAddEditModalOpen(true);
+            }}
+            onPrintReceipt={(ticket) => {
+              setTicketToPrint(ticket);
+              setIsPrintModalOpen(true);
+            }}
+            onSendWhatsApp={(ticket) => {
+              setTicketForWhatsApp(ticket);
+              setIsWhatsAppModalOpen(true);
+            }}
+            onChangeTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'tickets' && (
+          <TicketsTab
+            tickets={tickets}
+            onOpenAddModal={() => {
+              setTicketToEdit(null);
+              setIsAddEditModalOpen(true);
+            }}
+            onUpdateStatus={handleUpdateStatus}
+            onDeleteTicket={handleDeleteTicket}
+            onSelectTicket={(ticket) => {
+              setTicketToEdit(ticket);
+              setIsAddEditModalOpen(true);
+            }}
+            onPrintReceipt={(ticket) => {
+              setTicketToPrint(ticket);
+              setIsPrintModalOpen(true);
+            }}
+            onSendWhatsApp={(ticket) => {
+              setTicketForWhatsApp(ticket);
+              setIsWhatsAppModalOpen(true);
+            }}
+          />
+        )}
+
+        {activeTab === 'inventory' && (
+          <InventoryTab
+            inventory={inventory}
+            expenses={expenses}
+            tickets={tickets}
+            onAddInventoryItem={handleAddInventoryItem}
+            onDeleteInventoryItem={handleDeleteInventoryItem}
+            onAddExpense={handleAddExpense}
+            onDeleteExpense={handleDeleteExpense}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsTab
+            shopSettings={shopSettings}
+            onUpdateSettings={setShopSettings}
+          />
+        )}
       </main>
+
+      {/* Modals */}
+      <AddEditTicketModal
+        isOpen={isAddEditModalOpen}
+        onClose={() => setIsAddEditModalOpen(false)}
+        onSave={handleSaveTicket}
+        ticketToEdit={ticketToEdit}
+        nextTicketNumber={nextTicketNumber}
+      />
+
+      <PrintReceiptModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        ticket={ticketToPrint}
+        shopSettings={shopSettings}
+      />
+
+      <WhatsAppModal
+        isOpen={isWhatsAppModalOpen}
+        onClose={() => setIsWhatsAppModalOpen(false)}
+        ticket={ticketForWhatsApp}
+        shopSettings={shopSettings}
+      />
     </div>
   );
 }
