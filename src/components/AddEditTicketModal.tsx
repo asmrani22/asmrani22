@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { RepairItem, RepairStatus, DeviceCondition, WarrantyPeriod } from '@/types/repair';
+import { RepairItem, RepairStatus, DeviceCondition, WarrantyPeriod, Technician } from '@/types/repair';
 import { calculateWarrantyExpiry } from '@/lib/warranty';
 import { 
   X, 
@@ -27,6 +27,7 @@ interface AddEditTicketModalProps {
   ticketToEdit?: RepairItem | null;
   nextTicketNumber: string;
   existingTickets?: RepairItem[];
+  technicians?: Technician[];
 }
 
 const defaultCondition: DeviceCondition = {
@@ -47,6 +48,7 @@ export default function AddEditTicketModal({
   ticketToEdit,
   nextTicketNumber,
   existingTickets = [],
+  technicians = [],
 }: AddEditTicketModalProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('+966');
@@ -65,6 +67,7 @@ export default function AddEditTicketModal({
   const [condition, setCondition] = useState<DeviceCondition>(defaultCondition);
   const [photos, setPhotos] = useState<string[]>([]);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const [technicianId, setTechnicianId] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -89,6 +92,7 @@ export default function AddEditTicketModal({
       setWarrantyPeriod(ticketToEdit.warrantyPeriod || '30 يوماً');
       setCondition(ticketToEdit.conditionChecklist || defaultCondition);
       setPhotos(ticketToEdit.photos || []);
+      setTechnicianId(ticketToEdit.technicianId || '');
     } else {
       setCustomerName('');
       setCustomerPhone('+966 ');
@@ -106,6 +110,7 @@ export default function AddEditTicketModal({
       setWarrantyPeriod('30 يوماً');
       setCondition(defaultCondition);
       setPhotos([]);
+      setTechnicianId('');
     }
   }, [ticketToEdit, isOpen]);
 
@@ -174,6 +179,7 @@ export default function AddEditTicketModal({
       deviceBrand,
       deviceModel,
       devicePasscode,
+      technicianId: technicianId || undefined,
       faultDescription,
       expectedCost: Number(expectedCost),
       depositAmount: Number(depositAmount),
@@ -310,6 +316,22 @@ export default function AddEditTicketModal({
                 dir="ltr"
               />
             </div>
+
+            {technicians.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">الفني المسؤول</label>
+                <select
+                  value={technicianId}
+                  onChange={(e) => setTechnicianId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="">اختر الفني (اختياري)</option>
+                  {technicians.map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Customer History Alert Banner */}

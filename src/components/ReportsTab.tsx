@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RepairItem, ExpenseItem, InventoryItem, ShopSettings } from '@/types/repair';
+import { RepairItem, ExpenseItem, InventoryItem, ShopSettings, Technician } from '@/types/repair';
 import { BarChart3, Calendar, DollarSign, TrendingUp, Printer, Package, Wrench } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 
@@ -7,9 +7,10 @@ interface ReportsTabProps {
   tickets: RepairItem[];
   expenses: ExpenseItem[];
   shopSettings: ShopSettings;
+  technicians: Technician[];
 }
 
-export default function ReportsTab({ tickets, expenses, shopSettings }: ReportsTabProps) {
+export default function ReportsTab({ tickets, expenses, shopSettings, technicians }: ReportsTabProps) {
   const currentDate = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(currentDate.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(currentDate.getFullYear());
@@ -182,6 +183,53 @@ export default function ReportsTab({ tickets, expenses, shopSettings }: ReportsT
                       <td className="px-5 py-4 font-bold text-foreground">{t.expectedCost} ر.س</td>
                       <td className="px-5 py-4 text-rose-600">{t.sparePartsCost} ر.س</td>
                       <td className="px-5 py-4 font-bold text-emerald-600">{profit} ر.س</td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Technicians Report Table */}
+      <div className="bg-card rounded-3xl border border-border shadow-xs overflow-hidden">
+        <div className="p-5 border-b border-border">
+          <h3 className="font-extrabold text-lg text-foreground flex items-center gap-2">
+            <Wrench className="w-5 h-5 text-primary" />
+            تقارير الفنيين (عدد الأجهزة وعمولتهم المستحقة)
+          </h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-right text-sm">
+            <thead className="bg-muted/50 text-muted-foreground uppercase text-xs border-b border-border">
+              <tr>
+                <th className="px-5 py-3.5 font-semibold">اسم الفني</th>
+                <th className="px-5 py-3.5 font-semibold">نسبة العمولة</th>
+                <th className="px-5 py-3.5 font-semibold">عدد الأجهزة</th>
+                <th className="px-5 py-3.5 font-semibold">إجمالي الربح المرتبط</th>
+                <th className="px-5 py-3.5 font-semibold">العمولة المستحقة</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {technicians.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-center py-8 text-muted-foreground">
+                    لا توجد فنيين مسجلين.
+                  </td>
+                </tr>
+              ) : (
+                technicians.map(tech => {
+                  const assigned = tickets.filter(t => t.technicianId === tech.id);
+                  const sumExpected = assigned.reduce((sum, t) => sum + t.expectedCost, 0);
+                  const commission = Math.round(sumExpected * (tech.commissionPercent / 100));
+                  return (
+                    <tr key={tech.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="px-5 py-4 font-bold text-foreground">{tech.name}</td>
+                      <td className="px-5 py-4 font-bold text-primary font-mono">{tech.commissionPercent}%</td>
+                      <td className="px-5 py-4 font-bold text-foreground font-mono">{assigned.length}</td>
+                      <td className="px-5 py-4 font-bold text-foreground">{sumExpected.toLocaleString()} ر.س</td>
+                      <td className="px-5 py-4 font-bold text-emerald-600 dark:text-emerald-400">{commission.toLocaleString()} ر.س</td>
                     </tr>
                   );
                 })

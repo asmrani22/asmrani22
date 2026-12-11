@@ -1,4 +1,4 @@
-import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, DeviceCondition } from '@/types/repair';
+import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, DeviceCondition, Supplier, Technician } from '@/types/repair';
 
 export const initialShopSettings: ShopSettings = {
   shopName: 'مركز الإتقان لصيانة وهندسة الهواتف',
@@ -22,6 +22,7 @@ const defaultCondition: DeviceCondition = {
 export const initialTickets: RepairItem[] = [
   {
     id: 'REP-1001',
+    technicianId: 'TECH-1',
     ticketNumber: 'REP-1001',
     customerName: 'أحمد العتيبي',
     customerPhone: '+966501112233',
@@ -46,6 +47,7 @@ export const initialTickets: RepairItem[] = [
   },
   {
     id: 'REP-1002',
+    technicianId: 'TECH-2',
     ticketNumber: 'REP-1002',
     customerName: 'سارة الشمري',
     customerPhone: '+966552223344',
@@ -69,6 +71,7 @@ export const initialTickets: RepairItem[] = [
   },
   {
     id: 'REP-1003',
+    technicianId: 'TECH-3',
     ticketNumber: 'REP-1003',
     customerName: 'محمد القحطاني',
     customerPhone: '+966563334455',
@@ -92,6 +95,7 @@ export const initialTickets: RepairItem[] = [
   },
   {
     id: 'REP-1004',
+    technicianId: 'TECH-1',
     ticketNumber: 'REP-1004',
     customerName: 'فهد الدوسري',
     customerPhone: '+966544445566',
@@ -115,6 +119,7 @@ export const initialTickets: RepairItem[] = [
   },
   {
     id: 'REP-1005',
+    technicianId: 'TECH-2',
     ticketNumber: 'REP-1005',
     customerName: 'خالد العمري',
     customerPhone: '+966505556677',
@@ -210,4 +215,29 @@ export const initialExpenses: ExpenseItem[] = [
     category: 'أدوات ومعدات',
     date: new Date(Date.now() - 86400000 * 2).toISOString().split('T')[0],
   },
+];
+
+export const initialSuppliers: Supplier[] = [
+  {
+    id: 'SUP-1',
+    name: 'مصنع السلام لقطع الغيار',
+    phone: '+966555001122',
+    purchaseAmount: 5000,
+    paidAmount: 2000,
+    remainingAmount: 3000,
+  },
+  {
+    id: 'SUP-2',
+    name: 'مزارع الإلكسوارات',
+    phone: '+966555003344',
+    purchaseAmount: 1500,
+    paidAmount: 1500,
+    remainingAmount: 0,
+  },
+];
+
+export const initialTechnicians: Technician[] = [
+  { id: 'TECH-1', name: 'خالد العتيبي', commissionPercent: 20 },
+  { id: 'TECH-2', name: 'سارة الشمري', commissionPercent: 25 },
+  { id: 'TECH-3', name: 'محمد القحطاني', commissionPercent: 15 },
 ];

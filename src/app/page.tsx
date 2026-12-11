@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, RepairStatus } from '@/types/repair';
-import { initialTickets, initialInventory, initialExpenses, initialShopSettings } from '@/data/initialData';
+import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, RepairStatus, Supplier, Technician } from '@/types/repair';
+import { initialTickets, initialInventory, initialExpenses, initialShopSettings, initialSuppliers, initialTechnicians } from '@/data/initialData';
 import { calculateWarrantyExpiry } from '@/lib/warranty';
 import LandingPage from '@/components/LandingPage';
+import SuppliersTab from '@/components/SuppliersTab';
+import TechniciansTab from '@/components/TechniciansTab';
 import AuthModal from '@/components/AuthModal';
 import Sidebar from '@/components/Sidebar';
 import DashboardTab from '@/components/DashboardTab';
@@ -78,6 +80,26 @@ export default function Home() {
     return initialShopSettings;
   });
 
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_suppliers_v2');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return initialSuppliers;
+  });
+
+  const [technicians, setTechnicians] = useState<Technician[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_technicians_v2');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return initialTechnicians;
+  });
+
   // Check URL params on mount for tracking query (e.g. ?track=REP-1001)
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -106,6 +128,14 @@ export default function Home() {
   useEffect(() => {
     localStorage.setItem('mobile_repair_settings_v2', JSON.stringify(shopSettings));
   }, [shopSettings]);
+
+  useEffect(() => {
+    localStorage.setItem('mobile_repair_suppliers_v2', JSON.stringify(suppliers));
+  }, [suppliers]);
+
+  useEffect(() => {
+    localStorage.setItem('mobile_repair_technicians_v2', JSON.stringify(technicians));
+  }, [technicians]);
 
   // Modal states
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);
@@ -170,6 +200,7 @@ export default function Home() {
         deviceBrand: ticketData.deviceBrand,
         deviceModel: ticketData.deviceModel,
         devicePasscode: ticketData.devicePasscode,
+        technicianId: ticketData.technicianId,
         faultDescription: ticketData.faultDescription,
         expectedCost: expected,
         depositAmount: deposit,
@@ -237,6 +268,67 @@ export default function Home() {
   const handleDeleteExpense = (id: string) => {
     setExpenses(prev => prev.filter(e => e.id !== id));
     toast.success('تم حذف المصروف');
+  };
+
+  // Suppliers handlers
+  const handleAddSupplier = (supplier: Omit<Supplier, 'id' | 'paidAmount' | 'remainingAmount'>) => {
+    const newSupplier: Supplier = {
+      ...supplier,
+      id: 'SUP-' + Date.now(),
+      paidAmount: 0,
+      remainingAmount: 0,
+    };
+    setSuppliers(prev => [...prev, newSupplier]);
+    toast.success('تم إضافة المورد بنجاح');
+  };
+
+  const handleAddPurchase = (supplierId: string, amount: number, method: 'آجل' | 'نقداً') => {
+    setSuppliers(prev => prev.map(s => {
+      if (s.id === supplierId) {
+        return {
+          ...s,
+          purchaseAmount: s.purchaseAmount + amount,
+          remainingAmount: s.remainingAmount + amount,
+        };
+      }
+      return s;
+    }));
+    toast.success(`تم تسجيل فاتورة شراء ${amount} ر.س من المورد`);
+  };
+
+  const handleRecordPayment = (supplierId: string, amount: number) => {
+    setSuppliers(prev => prev.map(s => {
+      if (s.id === supplierId) {
+        const paidAmount = s.paidAmount + amount;
+        return {
+          ...s,
+          paidAmount,
+          remainingAmount: Math.max(0, s.purchaseAmount - paidAmount),
+        };
+      }
+      return s;
+    }));
+    toast.success(`تم تسجيل دفعة بقيمة ${amount} ر.س`);
+  };
+
+  const handleDeleteSupplier = (id: string) => {
+    setSuppliers(prev => prev.filter(s => s.id !== id));
+    toast.success('تم حذف المورد');
+  };
+
+  // Technicians handlers
+  const handleAddTechnician = (tech: Omit<Technician, 'id'>) => {
+    const newTech: Technician = {
+      ...tech,
+      id: 'TECH-' + Date.now(),
+    };
+    setTechnicians(prev => [...prev, newTech]);
+    toast.success('تم إضافة الفني بنجاح');
+  };
+
+  const handleDeleteTechnician = (id: string) => {
+    setTechnicians(prev => prev.filter(t => t.id !== id));
+    toast.success('تم حذف الفني');
   };
 
   const handleLogout = () => {
@@ -400,6 +492,25 @@ export default function Home() {
             />
           )}
 
+          {activeTab === 'suppliers' && (
+            <SuppliersTab
+              suppliers={suppliers}
+              onAddSupplier={handleAddSupplier}
+              onAddPurchase={handleAddPurchase}
+              onRecordPayment={handleRecordPayment}
+              onDeleteSupplier={handleDeleteSupplier}
+            />
+          )}
+
+          {activeTab === 'technicians' && (
+            <TechniciansTab
+              technicians={technicians}
+              tickets={tickets}
+              onAddTechnician={handleAddTechnician}
+              onDeleteTechnician={handleDeleteTechnician}
+            />
+          )}
+
           {activeTab === 'reports' && (
             <ReportsTab
               tickets={tickets}
@@ -433,6 +544,7 @@ export default function Home() {
         ticketToEdit={ticketToEdit}
         nextTicketNumber={nextTicketNumber}
         existingTickets={tickets}
+        technicians={technicians}
       />
 
       <PrintReceiptModal

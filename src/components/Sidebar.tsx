@@ -9,7 +9,9 @@ import {
   LogOut, 
   Wrench, 
   Plus,
-  User
+  User,
+  Users,
+  UserCheck
 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
 
@@ -34,6 +36,8 @@ export default function Sidebar({
     { id: 'dashboard', label: 'لوحة القيادة', icon: LayoutDashboard },
     { id: 'tickets', label: 'تذاكر الصيانة', icon: Ticket },
     { id: 'inventory', label: 'المخزون والمصروفات', icon: Package },
+    { id: 'suppliers', label: 'دفتر الموردين / التجار', icon: Users },
+    { id: 'technicians', label: 'الفنيين والعمولات', icon: UserCheck },
     { id: 'reports', label: 'التقارير المالية', icon: BarChart3 },
     { id: 'tracking', label: 'تتبع جهازك (عام)', icon: Search },
     { id: 'settings', label: 'إعدادات الورشة', icon: Settings },

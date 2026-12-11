@@ -156,24 +156,55 @@ export default function DashboardTab({
         </div>
       </div>
 
-      {/* Low stock alert if any */}
+      {/* Low stock alert list */}
       {lowStockCount > 0 && (
-        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-2xl p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <AlertTriangle className="w-5 h-5" />
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-3xl p-5 space-y-4 animate-in fade-in">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">تنبيه نواقص المخزون ⚠️</h4>
+                <p className="text-xs text-rose-700 dark:text-rose-300">يوجد {lowStockCount} قطع تحت الحد الأدنى وتحتاج إعادة طلب:</p>
+              </div>
             </div>
-            <div>
-              <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">تنبيه انخفاض المخزون</h4>
-              <p className="text-xs text-rose-700 dark:text-rose-300">يوجد {lowStockCount} قطع غيار وصل الحد الأدنى للمخزون وتحتاج إعادة طلب.</p>
+            <button
+              onClick={() => onChangeTab('inventory')}
+              className="text-xs font-bold bg-rose-600 text-white px-3.5 py-2 rounded-xl hover:bg-rose-700 transition-all"
+            >
+              إدارة المخزون
+            </button>
+          </div>
+          <div className="bg-white dark:bg-card rounded-2xl border border-rose-200 dark:border-rose-900/60 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-sm">
+                <thead className="bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 uppercase text-xs border-b border-rose-200 dark:border-rose-900/60">
+                  <tr>
+                    <th className="px-4 py-2.5 font-semibold">اسم القطعة</th>
+                    <th className="px-4 py-2.5 font-semibold">الكمية المتوفرة</th>
+                    <th className="px-4 py-2.5 font-semibold">الحد الأدنى</th>
+                    <th className="px-4 py-2.5 font-semibold text-center">الوضع</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rose-100 dark:divide-rose-900/40">
+                  {inventory.filter(item => item.quantity <= item.minStock).map(item => (
+                    <tr key={item.id}>
+                      <td className="px-4 py-2.5 font-bold text-rose-900 dark:text-rose-200">{item.partName}</td>
+                      <td className="px-4 py-2.5 font-mono text-rose-700 dark:text-rose-400">{item.quantity}</td>
+                      <td className="px-4 py-2.5 font-mono text-rose-700 dark:text-rose-400">{item.minStock}</td>
+                      <td className="px-4 py-2.5 text-center">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-200 text-rose-900 dark:bg-rose-900/60 dark:text-rose-200">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          نفاد أو متأخر
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-          <button
-            onClick={() => onChangeTab('inventory')}
-            className="text-xs font-bold bg-rose-600 text-white px-3.5 py-2 rounded-xl hover:bg-rose-700 transition-all"
-          >
-            إدارة المخزون
-          </button>
         </div>
       )}
 

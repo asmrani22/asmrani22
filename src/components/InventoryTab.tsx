@@ -243,6 +243,7 @@ export default function InventoryTab({
                     <th className="px-5 py-3.5 font-semibold">اسم القطعة</th>
                     <th className="px-5 py-3.5 font-semibold">التصنيف</th>
                     <th className="px-5 py-3.5 font-semibold">الكمية</th>
+                    <th className="px-5 py-3.5 font-semibold">الحد الأدنى للتنبيه</th>
                     <th className="px-5 py-3.5 font-semibold">سعر الشراء</th>
                     <th className="px-5 py-3.5 font-semibold">سعر البيع</th>
                     <th className="px-5 py-3.5 font-semibold">حالة المخزون</th>
@@ -252,7 +253,7 @@ export default function InventoryTab({
                 <tbody className="divide-y divide-border">
                   {inventory.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-8 text-muted-foreground">
+                      <td colSpan={8} className="text-center py-8 text-muted-foreground">
                         لا توجد قطع غيار مسجلة في المخزون.
                       </td>
                     </tr>
@@ -272,6 +273,9 @@ export default function InventoryTab({
                           </td>
                           <td className="px-5 py-4 font-bold text-foreground">
                             {item.quantity}
+                          </td>
+                          <td className="px-5 py-4 font-mono text-muted-foreground">
+                            {item.minStock}
                           </td>
                           <td className="px-5 py-4 text-muted-foreground">
                             {item.purchasePrice} ر.س

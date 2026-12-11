@@ -50,6 +50,22 @@ export interface RepairItem {
   photos?: string[]; // صور الجهاز عند الاستلام (حتى 3 صور)
   warrantyPeriod?: WarrantyPeriod; // مدة الضمان
   warrantyExpiryDate?: string; // تاريخ انتهاء الضمان
+  technicianId?: string; // الفني المسؤول
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  purchaseAmount: number; // إجمالي فواتير الشراء
+  paidAmount: number; // إجمالي الدفعات المسددة
+  remainingAmount: number; // purchaseAmount - paidAmount
+}
+
+export interface Technician {
+  id: string;
+  name: string;
+  commissionPercent: number; // نسبة العمولة (مثلاً 20 = 20%)
 }
 
 export interface InventoryItem {
