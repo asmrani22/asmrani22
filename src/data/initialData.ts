@@ -1,11 +1,22 @@
-import { RepairItem, InventoryItem, ExpenseItem, ShopSettings } from '@/types/repair';
+import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, DeviceCondition } from '@/types/repair';
 
 export const initialShopSettings: ShopSettings = {
   shopName: 'مركز الإتقان لصيانة وهندسة الهواتف',
   shopPhone: '+966 50 123 4567',
   shopAddress: 'الرياض - شارع الملك فهد - مجمع الاتصالات',
   taxNumber: '300123456700003',
-  receiptNote: 'شكراً لثقتكم بنا. الضمان يسري لمدة 30 يوماً على القطع المستبدلة ما لم يُذكر عيب سوء استخدام.',
+  receiptNote: 'الورشة غير مسؤولة عن البيانات داخل الجهاز، ويسقط حق المطالبة بالجهاز بعد مرور 30 يوماً من تاريخ الإشعار. الضمان يسري لمدة 30 يوماً على القطع المستبدلة ما لم يُذكر عيب سوء استخدام.',
+};
+
+const defaultCondition: DeviceCondition = {
+  screenIntact: true,
+  chargingWorks: true,
+  camerasWork: true,
+  audioWorks: true,
+  deviceTurnsOn: true,
+  hasScratchesOrDents: false,
+  hasSimCard: false,
+  hasMemoryCard: false,
 };
 
 export const initialTickets: RepairItem[] = [
@@ -23,6 +34,9 @@ export const initialTickets: RepairItem[] = [
     status: 'جاهز للتسليم',
     createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
     updatedAt: new Date(Date.now() - 86400000).toISOString(),
+    batteryLevel: '82%',
+    imei: '356984120356981',
+    conditionChecklist: { ...defaultCondition, screenIntact: false, hasScratchesOrDents: true },
   },
   {
     id: 'REP-1002',
@@ -38,6 +52,9 @@ export const initialTickets: RepairItem[] = [
     status: 'جاري الإصلاح',
     createdAt: new Date(Date.now() - 86400000).toISOString(),
     updatedAt: new Date(Date.now() - 3600000 * 5).toISOString(),
+    batteryLevel: '45%',
+    imei: '864201938475620',
+    conditionChecklist: { ...defaultCondition, chargingWorks: false },
   },
   {
     id: 'REP-1003',
@@ -53,6 +70,9 @@ export const initialTickets: RepairItem[] = [
     status: 'بانتظار قطعة غيار',
     createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
     updatedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+    batteryLevel: '20%',
+    imei: '861234059281746',
+    conditionChecklist: defaultCondition,
   },
   {
     id: 'REP-1004',
@@ -68,6 +88,9 @@ export const initialTickets: RepairItem[] = [
     status: 'قيد الفحص',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    batteryLevel: '91%',
+    imei: '358920147820394',
+    conditionChecklist: { ...defaultCondition, audioWorks: false },
   },
   {
     id: 'REP-1005',
@@ -84,6 +107,9 @@ export const initialTickets: RepairItem[] = [
     createdAt: new Date(Date.now() - 86400000 * 4).toISOString(),
     updatedAt: new Date(Date.now() - 86400000).toISOString(),
     deliveredAt: new Date(Date.now() - 86400000).toISOString(),
+    batteryLevel: '78%',
+    imei: '863920184756201',
+    conditionChecklist: { ...defaultCondition, screenIntact: false, hasScratchesOrDents: true },
   }
 ];
 

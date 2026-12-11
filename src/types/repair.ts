@@ -6,6 +6,17 @@ export type RepairStatus =
   | 'تم التسليم'
   | 'مرفوض/لا يصلح';
 
+export interface DeviceCondition {
+  screenIntact: boolean; // الشاشة سليمة
+  chargingWorks: boolean; // الشحن يعمل
+  camerasWork: boolean; // الكاميرات تعمل
+  audioWorks: boolean; // السماعات والمايك
+  deviceTurnsOn: boolean; // الجهاز يعمل (ليس فاصل باور)
+  hasScratchesOrDents: boolean; // يوجد كسر أو خدوش
+  hasSimCard: boolean; // شريحة SIM موجودة
+  hasMemoryCard: boolean; // كارت ميموري موجود
+}
+
 export interface RepairItem {
   id: string;
   ticketNumber: string;
@@ -21,6 +32,10 @@ export interface RepairItem {
   createdAt: string;
   updatedAt: string;
   deliveredAt?: string;
+  // New fields
+  batteryLevel?: string; // نسبة الشحن عند الاستلام
+  imei?: string; // السيريال / IMEI
+  conditionChecklist?: DeviceCondition;
 }
 
 export interface InventoryItem {
