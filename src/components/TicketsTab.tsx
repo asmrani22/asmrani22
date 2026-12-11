@@ -1,6 +1,27 @@
 import React, { useState } from 'react';
 import { RepairItem, RepairStatus } from '@/types/repair';
-import { Search, Filter, Plus, Smartphone, Phone, Printer, MessageSquare, Edit, Trash2, CheckCircle, Clock, Wrench, Copy, Check } from 'lucide-react';
+import { 
+  Search, 
+  Filter, 
+  Plus, 
+  Smartphone, 
+  Phone, 
+  Printer, 
+  MessageSquare, 
+  Edit, 
+  Trash2, 
+  CheckCircle, 
+  Clock, 
+  Wrench, 
+  Copy, 
+  Check, 
+  Tag, 
+  Camera, 
+  KeyRound, 
+  ShieldCheck,
+  Eye,
+  X
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TicketsTabProps {
@@ -10,6 +31,7 @@ interface TicketsTabProps {
   onDeleteTicket: (ticketId: string) => void;
   onSelectTicket: (ticket: RepairItem) => void;
   onPrintReceipt: (ticket: RepairItem) => void;
+  onPrintSticker: (ticket: RepairItem) => void;
   onSendWhatsApp: (ticket: RepairItem) => void;
   onOpenTracking: (ticketNumber: string) => void;
 }
@@ -30,6 +52,7 @@ export default function TicketsTab({
   onDeleteTicket,
   onSelectTicket,
   onPrintReceipt,
+  onPrintSticker,
   onSendWhatsApp,
   onOpenTracking,
 }: TicketsTabProps) {
@@ -37,6 +60,7 @@ export default function TicketsTab({
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [brandFilter, setBrandFilter] = useState<string>('الكل');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activePhotoPreview, setActivePhotoPreview] = useState<string[] | null>(null);
 
   const brands = ['الكل', ...Array.from(new Set(tickets.map(t => t.deviceBrand)))];
 
@@ -46,7 +70,8 @@ export default function TicketsTab({
       ticket.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       ticket.customerPhone.includes(searchQuery) ||
       ticket.deviceModel.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      ticket.faultDescription.toLowerCase().includes(searchQuery.toLowerCase());
+      ticket.faultDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (ticket.imei && ticket.imei.toLowerCase().includes(searchQuery.toLowerCase()));
 
     const matchesStatus = statusFilter === 'الكل' || ticket.status === statusFilter;
     const matchesBrand = brandFilter === 'الكل' || ticket.deviceBrand === brandFilter;
@@ -85,27 +110,28 @@ export default function TicketsTab({
     <div className="space-y-6 pb-12">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">إدارة تذاكر صيانة الهواتف 📱</h2>
+          <h2 className="text-2xl font-black tracking-tight text-foreground">إدارة تذاكر صيانة الهواتف 📱</h2>
           <p className="text-muted-foreground text-sm">
-            عرض وتعديل وتتبع جميع الأجهزة الواردة للورشة وحالات إصلاحها بدقة.
+            عرض وتعديل وتتبع جميع الأجهزة الواردة للورشة وحالات إصلاحها والعربون والملصقات بدقة.
           </p>
         </div>
         <button
           onClick={onOpenAddModal}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-xl font-medium text-sm shadow-sm hover:opacity-90 transition-all"
+          className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all active:scale-98"
         >
           <Plus className="w-4 h-4" />
           إضافة تذكرة صيانة جديدة
         </button>
       </div>
 
+      {/* Filter / Search Bar */}
       <div className="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative md:col-span-1">
             <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="بحث برقم التذكرة، اسم العميل، أو الهاتف..."
+              placeholder="بحث برقم التذكرة، اسم العميل، الهاتف، أو IMEI..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -140,17 +166,18 @@ export default function TicketsTab({
         </div>
       </div>
 
-      <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
+      {/* Table */}
+      <div className="bg-card rounded-3xl border border-border shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-sm">
             <thead className="bg-muted/50 text-muted-foreground uppercase text-xs border-b border-border">
               <tr>
-                <th className="px-5 py-3.5 font-semibold">رقم التذكرة والتتبع</th>
-                <th className="px-5 py-3.5 font-semibold">العميل ورقم الهاتف</th>
-                <th className="px-5 py-3.5 font-semibold">الموديل والعطل</th>
-                <th className="px-5 py-3.5 font-semibold">التكلفة المتوقعة</th>
-                <th className="px-5 py-3.5 font-semibold">الحالة الحالية</th>
-                <th className="px-5 py-3.5 font-semibold text-center">الإجراءات والعمليات</th>
+                <th className="px-5 py-3.5 font-bold">رقم التذكرة</th>
+                <th className="px-5 py-3.5 font-bold">العميل ورقم الهاتف</th>
+                <th className="px-5 py-3.5 font-bold">الجهاز والعطل</th>
+                <th className="px-5 py-3.5 font-bold">الحسابات (الإجمالي / العربون / المتبقي)</th>
+                <th className="px-5 py-3.5 font-bold">الحالة</th>
+                <th className="px-5 py-3.5 font-bold text-center">الإجراءات والطباعة</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -159,127 +186,221 @@ export default function TicketsTab({
                   <td colSpan={6} className="text-center py-12 text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Wrench className="w-10 h-10 text-muted-foreground/40" />
-                      <p className="font-medium text-base">لا توجد تذاكر مطابقة لبحثك</p>
+                      <p className="font-bold text-base">لا توجد تذاكر مطابقة لبحثك</p>
                     </div>
                   </td>
                 </tr>
               ) : (
-                filteredTickets.map((ticket) => (
-                  <tr key={ticket.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-5 py-4">
-                      <button
-                        onClick={() => onOpenTracking(ticket.ticketNumber)}
-                        className="font-bold text-primary hover:underline font-mono text-left block"
-                      >
-                        {ticket.ticketNumber}
-                      </button>
-                      <button
-                        onClick={() => handleCopyTrackingLink(ticket.ticketNumber, ticket.id)}
-                        className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-1 mt-1"
-                        title="نسخ رابط تتبع العميل"
-                      >
-                        {copiedId === ticket.id ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            <span className="text-emerald-600 font-semibold">تم النسخ</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>نسخ رابط التتبع</span>
-                          </>
-                        )}
-                      </button>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="font-medium text-foreground">{ticket.customerName}</div>
-                      <a
-                        href={`tel:${ticket.customerPhone}`}
-                        className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 mt-0.5"
-                        dir="ltr"
-                      >
-                        <Phone className="w-3 h-3" />
-                        {ticket.customerPhone}
-                      </a>
-                    </td>
-                    <td className="px-5 py-4 max-w-xs">
-                      <div className="font-medium text-foreground flex items-center gap-1.5">
-                        <Smartphone className="w-4 h-4 text-muted-foreground" />
-                        {ticket.deviceBrand} {ticket.deviceModel}
-                      </div>
-                      <div className="text-xs text-muted-foreground truncate mt-0.5" title={ticket.faultDescription}>
-                        العطل: {ticket.faultDescription}
-                      </div>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="font-bold text-foreground font-mono">
-                        {ticket.expectedCost} <span className="text-xs font-normal text-muted-foreground">ر.س</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="space-y-2">
-                        {getStatusBadge(ticket.status)}
-                        <select
-                          value={ticket.status}
-                          onChange={(e) => onUpdateStatus(ticket.id, e.target.value as RepairStatus)}
-                          className="block w-full text-xs bg-muted border border-border rounded-lg px-2 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                        >
-                          {allStatuses.map(s => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-center gap-2">
+                filteredTickets.map((ticket) => {
+                  const rem = ticket.remainingAmount !== undefined ? ticket.remainingAmount : Math.max(0, ticket.expectedCost - (ticket.depositAmount || 0));
+                  return (
+                    <tr key={ticket.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="px-5 py-4">
                         <button
-                          onClick={() => onSendWhatsApp(ticket)}
-                          title="إرسال إشعار واتساب"
-                          className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-all flex items-center gap-1 text-xs font-medium"
+                          onClick={() => onOpenTracking(ticket.ticketNumber)}
+                          className="font-extrabold text-primary hover:underline font-mono text-left block text-base"
                         >
-                          <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                            <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
-                          </svg>
-                          <span className="hidden xl:inline">واتساب</span>
+                          {ticket.ticketNumber}
                         </button>
+                        <button
+                          onClick={() => handleCopyTrackingLink(ticket.ticketNumber, ticket.id)}
+                          className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-1 mt-1"
+                          title="نسخ رابط تتبع العميل"
+                        >
+                          {copiedId === ticket.id ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-600 font-semibold">تم النسخ</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>نسخ رابط التتبع</span>
+                            </>
+                          )}
+                        </button>
+                      </td>
 
-                        <button
-                          onClick={() => onPrintReceipt(ticket)}
-                          title="طباعة إيصال"
-                          className="p-2 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-all flex items-center gap-1 text-xs font-medium"
+                      <td className="px-5 py-4">
+                        <div className="font-bold text-foreground">{ticket.customerName}</div>
+                        <a
+                          href={`tel:${ticket.customerPhone}`}
+                          className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 mt-0.5 font-mono"
+                          dir="ltr"
                         >
-                          <Printer className="w-4 h-4" />
-                          <span className="hidden xl:inline">طباعة</span>
-                        </button>
+                          <Phone className="w-3 h-3" />
+                          {ticket.customerPhone}
+                        </a>
+                      </td>
 
-                        <button
-                          onClick={() => onSelectTicket(ticket)}
-                          title="تعديل"
-                          className="p-2 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 transition-all"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
+                      <td className="px-5 py-4 max-w-xs">
+                        <div className="font-bold text-foreground flex items-center gap-1.5">
+                          <Smartphone className="w-4 h-4 text-primary" />
+                          {ticket.deviceBrand} {ticket.deviceModel}
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate mt-0.5" title={ticket.faultDescription}>
+                          العطل: {ticket.faultDescription}
+                        </div>
 
-                        <button
-                          onClick={() => {
-                            if (confirm(`هل أنت متأكد من حذف التذكرة ${ticket.ticketNumber}؟`)) {
-                              onDeleteTicket(ticket.id);
-                            }
-                          }}
-                          title="حذف"
-                          className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                        {/* Meta tags: Lock code, Photos, Warranty */}
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          {ticket.devicePasscode && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-[10px] font-mono text-foreground font-semibold">
+                              <KeyRound className="w-3 h-3 text-muted-foreground" />
+                              {ticket.devicePasscode}
+                            </span>
+                          )}
+
+                          {ticket.warrantyPeriod && ticket.warrantyPeriod !== 'بدون ضمان' && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 text-[10px] font-bold">
+                              <ShieldCheck className="w-3 h-3" />
+                              {ticket.warrantyPeriod}
+                            </span>
+                          )}
+
+                          {ticket.photos && ticket.photos.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setActivePhotoPreview(ticket.photos!)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 text-[10px] font-bold hover:underline"
+                            >
+                              <Camera className="w-3 h-3" />
+                              {ticket.photos.length} صور
+                            </button>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Financials: Total, Deposit, Remaining */}
+                      <td className="px-5 py-4">
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-foreground text-sm font-mono">
+                            الإجمالي: {ticket.expectedCost} ر.س
+                          </div>
+                          <div className="text-xs text-emerald-600 dark:text-emerald-400 font-mono">
+                            المدفوع: {ticket.depositAmount || 0} ر.س
+                          </div>
+                          <div>
+                            {rem > 0 ? (
+                              <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-mono font-bold text-xs">
+                                المتبقي: {rem} ر.س
+                              </span>
+                            ) : (
+                              <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 font-bold text-[11px]">
+                                مدفوع بالكامل ✓
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="space-y-2">
+                          {getStatusBadge(ticket.status)}
+                          <select
+                            value={ticket.status}
+                            onChange={(e) => onUpdateStatus(ticket.id, e.target.value as RepairStatus)}
+                            className="block w-full text-xs bg-muted border border-border rounded-lg px-2 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                          >
+                            {allStatuses.map(s => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {/* Sticker Print Button */}
+                          <button
+                            onClick={() => onPrintSticker(ticket)}
+                            title="طباعة ملصق الجهاز (Sticker 50x30mm)"
+                            className="p-2 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 transition-all flex items-center gap-1 text-xs font-bold"
+                          >
+                            <Tag className="w-4 h-4" />
+                            <span className="hidden xl:inline">ملصق</span>
+                          </button>
+
+                          {/* WhatsApp Notification */}
+                          <button
+                            onClick={() => onSendWhatsApp(ticket)}
+                            title="إرسال إشعار واتساب"
+                            className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-all flex items-center gap-1 text-xs font-bold"
+                          >
+                            <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                              <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                            </svg>
+                            <span className="hidden xl:inline">واتساب</span>
+                          </button>
+
+                          {/* Print Receipt */}
+                          <button
+                            onClick={() => onPrintReceipt(ticket)}
+                            title="طباعة إيصال استلام"
+                            className="p-2 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-all flex items-center gap-1 text-xs font-bold"
+                          >
+                            <Printer className="w-4 h-4" />
+                            <span className="hidden xl:inline">إيصال</span>
+                          </button>
+
+                          {/* Edit button */}
+                          <button
+                            onClick={() => onSelectTicket(ticket)}
+                            title="تعديل"
+                            className="p-2 rounded-xl bg-muted text-foreground hover:bg-muted/80 transition-all"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+
+                          {/* Delete button */}
+                          <button
+                            onClick={() => {
+                              if (confirm(`هل أنت متأكد من حذف التذكرة ${ticket.ticketNumber}؟`)) {
+                                onDeleteTicket(ticket.id);
+                              }
+                            }}
+                            title="حذف"
+                            className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Photo Gallery Modal */}
+      {activePhotoPreview && (
+        <div className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-card w-full max-w-2xl rounded-3xl p-6 border border-border space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <Camera className="w-5 h-5 text-primary" />
+                صور توثيق الجهاز عند الاستلام ({activePhotoPreview.length})
+              </h3>
+              <button
+                onClick={() => setActivePhotoPreview(null)}
+                className="w-8 h-8 rounded-full bg-muted flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {activePhotoPreview.map((src, i) => (
+                <div key={i} className="rounded-xl overflow-hidden border border-border aspect-square bg-muted">
+                  <img src={src} alt={`توثيق ${i + 1}`} className="w-full h-full object-cover" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

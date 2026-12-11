@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, RepairStatus } from '@/types/repair';
 import { initialTickets, initialInventory, initialExpenses, initialShopSettings } from '@/data/initialData';
+import { calculateWarrantyExpiry } from '@/lib/warranty';
 import LandingPage from '@/components/LandingPage';
 import AuthModal from '@/components/AuthModal';
 import Sidebar from '@/components/Sidebar';
@@ -14,6 +15,7 @@ import ReportsTab from '@/components/ReportsTab';
 import TrackingTab from '@/components/TrackingTab';
 import AddEditTicketModal from '@/components/AddEditTicketModal';
 import PrintReceiptModal from '@/components/PrintReceiptModal';
+import DeviceStickerModal from '@/components/DeviceStickerModal';
 import WhatsAppModal from '@/components/WhatsAppModal';
 import { Toaster, toast } from 'sonner';
 
@@ -26,7 +28,7 @@ export default function Home() {
         try { return JSON.parse(saved); } catch (e) { console.error(e); }
       }
     }
-    return null; // Start on Landing Page if not logged in
+    return null;
   });
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -83,7 +85,6 @@ export default function Home() {
       const trackVal = params.get('track');
       if (trackVal) {
         setTrackingInitialQuery(trackVal);
-        // If someone comes via tracking link, they can view tracking even without login if we want, or if logged in
         setActiveTab('tracking');
       }
     }
@@ -113,6 +114,9 @@ export default function Home() {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [ticketToPrint, setTicketToPrint] = useState<RepairItem | null>(null);
 
+  const [isStickerModalOpen, setIsStickerModalOpen] = useState(false);
+  const [ticketForSticker, setTicketForSticker] = useState<RepairItem | null>(null);
+
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [ticketForWhatsApp, setTicketForWhatsApp] = useState<RepairItem | null>(null);
 
@@ -128,13 +132,24 @@ export default function Home() {
 
   // Handlers
   const handleSaveTicket = (ticketData: Omit<RepairItem, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+    const deposit = Number(ticketData.depositAmount || 0);
+    const expected = Number(ticketData.expectedCost || 0);
+    const remaining = Math.max(0, expected - deposit);
+
     if (ticketData.id) {
       setTickets(prev => prev.map(t => {
         if (t.id === ticketData.id) {
           const isDeliveredNow = ticketData.status === 'تم التسليم' && t.status !== 'تم التسليم';
+          const expiry = isDeliveredNow && ticketData.warrantyPeriod && ticketData.warrantyPeriod !== 'بدون ضمان'
+            ? calculateWarrantyExpiry(new Date(), ticketData.warrantyPeriod)
+            : (ticketData.warrantyExpiryDate || t.warrantyExpiryDate);
+
           return {
             ...t,
             ...ticketData,
+            depositAmount: deposit,
+            remainingAmount: remaining,
+            warrantyExpiryDate: expiry,
             updatedAt: new Date().toISOString(),
             deliveredAt: isDeliveredNow ? new Date().toISOString() : t.deliveredAt,
           };
@@ -143,6 +158,10 @@ export default function Home() {
       }));
       toast.success('تم تحديث بيانات التذكرة بنجاح');
     } else {
+      const expiry = ticketData.warrantyPeriod && ticketData.warrantyPeriod !== 'بدون ضمان'
+        ? calculateWarrantyExpiry(new Date(), ticketData.warrantyPeriod)
+        : undefined;
+
       const newTicket: RepairItem = {
         id: 'TICKET-' + Date.now(),
         ticketNumber: ticketData.ticketNumber,
@@ -150,8 +169,11 @@ export default function Home() {
         customerPhone: ticketData.customerPhone,
         deviceBrand: ticketData.deviceBrand,
         deviceModel: ticketData.deviceModel,
+        devicePasscode: ticketData.devicePasscode,
         faultDescription: ticketData.faultDescription,
-        expectedCost: ticketData.expectedCost,
+        expectedCost: expected,
+        depositAmount: deposit,
+        remainingAmount: remaining,
         sparePartsCost: ticketData.sparePartsCost,
         technicianNotes: ticketData.technicianNotes,
         status: ticketData.status,
@@ -159,7 +181,10 @@ export default function Home() {
         updatedAt: new Date().toISOString(),
         batteryLevel: ticketData.batteryLevel,
         imei: ticketData.imei,
+        warrantyPeriod: ticketData.warrantyPeriod,
+        warrantyExpiryDate: expiry,
         conditionChecklist: ticketData.conditionChecklist,
+        photos: ticketData.photos || [],
       };
       setTickets(prev => [newTicket, ...prev]);
       toast.success(`تم إنشاء التذكرة بنجاح برقم ${newTicket.ticketNumber}`);
@@ -170,9 +195,14 @@ export default function Home() {
     setTickets(prev => prev.map(t => {
       if (t.id === ticketId) {
         const isDeliveredNow = newStatus === 'تم التسليم' && t.status !== 'تم التسليم';
+        const expiry = isDeliveredNow && t.warrantyPeriod && t.warrantyPeriod !== 'بدون ضمان'
+          ? calculateWarrantyExpiry(new Date(), t.warrantyPeriod)
+          : t.warrantyExpiryDate;
+
         return {
           ...t,
           status: newStatus,
+          warrantyExpiryDate: expiry,
           updatedAt: new Date().toISOString(),
           deliveredAt: isDeliveredNow ? new Date().toISOString() : t.deliveredAt,
         };
@@ -314,6 +344,10 @@ export default function Home() {
                 setTicketToPrint(ticket);
                 setIsPrintModalOpen(true);
               }}
+              onPrintSticker={(ticket) => {
+                setTicketForSticker(ticket);
+                setIsStickerModalOpen(true);
+              }}
               onSendWhatsApp={(ticket) => {
                 setTicketForWhatsApp(ticket);
                 setIsWhatsAppModalOpen(true);
@@ -338,6 +372,10 @@ export default function Home() {
               onPrintReceipt={(ticket) => {
                 setTicketToPrint(ticket);
                 setIsPrintModalOpen(true);
+              }}
+              onPrintSticker={(ticket) => {
+                setTicketForSticker(ticket);
+                setIsStickerModalOpen(true);
               }}
               onSendWhatsApp={(ticket) => {
                 setTicketForWhatsApp(ticket);
@@ -387,18 +425,27 @@ export default function Home() {
         </div>
       </main>
 
+      {/* Modals */}
       <AddEditTicketModal
         isOpen={isAddEditModalOpen}
         onClose={() => setIsAddEditModalOpen(false)}
         onSave={handleSaveTicket}
         ticketToEdit={ticketToEdit}
         nextTicketNumber={nextTicketNumber}
+        existingTickets={tickets}
       />
 
       <PrintReceiptModal
         isOpen={isPrintModalOpen}
         onClose={() => setIsPrintModalOpen(false)}
         ticket={ticketToPrint}
+        shopSettings={shopSettings}
+      />
+
+      <DeviceStickerModal
+        isOpen={isStickerModalOpen}
+        onClose={() => setIsStickerModalOpen(false)}
+        ticket={ticketForSticker}
         shopSettings={shopSettings}
       />
 

@@ -6,6 +6,14 @@ export type RepairStatus =
   | 'تم التسليم'
   | 'مرفوض/لا يصلح';
 
+export type WarrantyPeriod = 
+  | 'بدون ضمان'
+  | '7 أيام'
+  | '14 يوماً'
+  | '30 يوماً'
+  | '60 يوماً'
+  | '90 يوماً';
+
 export interface DeviceCondition {
   screenIntact: boolean; // الشاشة سليمة
   chargingWorks: boolean; // الشحن يعمل
@@ -32,10 +40,16 @@ export interface RepairItem {
   createdAt: string;
   updatedAt: string;
   deliveredAt?: string;
-  // New fields
   batteryLevel?: string; // نسبة الشحن عند الاستلام
   imei?: string; // السيريال / IMEI
   conditionChecklist?: DeviceCondition;
+  // NEW REQUIREMENTS:
+  depositAmount: number; // المبلغ المدفوع مقدماً (عربون)
+  remainingAmount: number; // المبلغ المتبقي (التكلفة الإجمالية - العربون)
+  devicePasscode?: string; // رمز القفل
+  photos?: string[]; // صور الجهاز عند الاستلام (حتى 3 صور)
+  warrantyPeriod?: WarrantyPeriod; // مدة الضمان
+  warrantyExpiryDate?: string; // تاريخ انتهاء الضمان
 }
 
 export interface InventoryItem {

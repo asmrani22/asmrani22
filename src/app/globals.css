@@ -124,3 +124,16 @@
 nextjs-portal {
   display: none !important;
 }
+
+@media print {
+  @page {
+    margin: 4mm;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  header, aside, nav, button, .print\:hidden {
+    display: none !important;
+  }
+}
