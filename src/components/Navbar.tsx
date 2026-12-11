@@ -1,5 +1,5 @@
-'import React';
-import { Wrench, LayoutDashboard, Ticket, Package, Settings, Plus, PhoneCall } from 'lucide-react';
+import React from 'react';
+import { Wrench, LayoutDashboard, Ticket, Package, Settings, Plus, Search, BarChart3 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
 
 interface NavbarProps {
@@ -29,10 +29,10 @@ export default function Navbar({ activeTab, setActiveTab, shopSettings, onOpenAd
           </div>
 
           {/* Navigation Tabs */}
-          <nav className="hidden md:flex items-center gap-1 bg-muted/60 p-1.5 rounded-xl border border-border/60">
+          <nav className="hidden lg:flex items-center gap-1 bg-muted/60 p-1.5 rounded-xl border border-border/60">
             <button
               onClick={() => setActiveTab('dashboard')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === 'dashboard'
                   ? 'bg-card text-foreground shadow-xs font-semibold'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
@@ -43,36 +43,58 @@ export default function Navbar({ activeTab, setActiveTab, shopSettings, onOpenAd
             </button>
             <button
               onClick={() => setActiveTab('tickets')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === 'tickets'
                   ? 'bg-card text-foreground shadow-xs font-semibold'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
               }`}
             >
               <Ticket className="w-4 h-4" />
-              تذاكر الصيانة
+              التذاكر
             </button>
             <button
               onClick={() => setActiveTab('inventory')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === 'inventory'
                   ? 'bg-card text-foreground shadow-xs font-semibold'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
               }`}
             >
               <Package className="w-4 h-4" />
-              المخزون والمصروفات
+              المخزون
+            </button>
+            <button
+              onClick={() => setActiveTab('reports')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === 'reports'
+                  ? 'bg-card text-foreground shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              التقارير
+            </button>
+            <button
+              onClick={() => setActiveTab('tracking')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === 'tracking'
+                  ? 'bg-card text-foreground shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+              تتبع الجهاز
             </button>
             <button
               onClick={() => setActiveTab('settings')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === 'settings'
                   ? 'bg-card text-foreground shadow-xs font-semibold'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
               }`}
             >
               <Settings className="w-4 h-4" />
-              الإعدادات والطباعة
+              الإعدادات
             </button>
           </nav>
 
@@ -90,10 +112,10 @@ export default function Navbar({ activeTab, setActiveTab, shopSettings, onOpenAd
         </div>
 
         {/* Mobile Navigation bar */}
-        <div className="flex md:hidden items-center justify-around py-2 border-t border-border overflow-x-auto gap-1">
+        <div className="flex lg:hidden items-center justify-around py-2 border-t border-border overflow-x-auto gap-1">
           <button
             onClick={() => setActiveTab('dashboard')}
-            className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium ${
+            className={`flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium ${
               activeTab === 'dashboard' ? 'text-primary font-bold' : 'text-muted-foreground'
             }`}
           >
@@ -102,7 +124,7 @@ export default function Navbar({ activeTab, setActiveTab, shopSettings, onOpenAd
           </button>
           <button
             onClick={() => setActiveTab('tickets')}
-            className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium ${
+            className={`flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium ${
               activeTab === 'tickets' ? 'text-primary font-bold' : 'text-muted-foreground'
             }`}
           >
@@ -111,7 +133,7 @@ export default function Navbar({ activeTab, setActiveTab, shopSettings, onOpenAd
           </button>
           <button
             onClick={() => setActiveTab('inventory')}
-            className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium ${
+            className={`flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium ${
               activeTab === 'inventory' ? 'text-primary font-bold' : 'text-muted-foreground'
             }`}
           >
@@ -119,8 +141,26 @@ export default function Navbar({ activeTab, setActiveTab, shopSettings, onOpenAd
             المخزون
           </button>
           <button
+            onClick={() => setActiveTab('reports')}
+            className={`flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium ${
+              activeTab === 'reports' ? 'text-primary font-bold' : 'text-muted-foreground'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            التقارير
+          </button>
+          <button
+            onClick={() => setActiveTab('tracking')}
+            className={`flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium ${
+              activeTab === 'tracking' ? 'text-primary font-bold' : 'text-muted-foreground'
+            }`}
+          >
+            <Search className="w-4 h-4" />
+            التتبع
+          </button>
+          <button
             onClick={() => setActiveTab('settings')}
-            className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium ${
+            className={`flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium ${
               activeTab === 'settings' ? 'text-primary font-bold' : 'text-muted-foreground'
             }`}
           >
