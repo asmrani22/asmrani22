@@ -3,7 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { RepairItem, InventoryItem, ExpenseItem, ShopSettings, RepairStatus } from '@/types/repair';
 import { initialTickets, initialInventory, initialExpenses, initialShopSettings } from '@/data/initialData';
-import Navbar from '@/components/Navbar';
+import LandingPage from '@/components/LandingPage';
+import AuthModal from '@/components/AuthModal';
+import Sidebar from '@/components/Sidebar';
 import DashboardTab from '@/components/DashboardTab';
 import TicketsTab from '@/components/TicketsTab';
 import InventoryTab from '@/components/InventoryTab';
@@ -16,13 +18,27 @@ import WhatsAppModal from '@/components/WhatsAppModal';
 import { Toaster, toast } from 'sonner';
 
 export default function Home() {
+  // Auth state
+  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; shopName: string } | null>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mobile_repair_auth_v2');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return null; // Start on Landing Page if not logged in
+  });
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [trackingInitialQuery, setTrackingInitialQuery] = useState<string>('');
 
-  // State with LocalStorage persistence
+  // Unified LocalStorage State
   const [tickets, setTickets] = useState<RepairItem[]>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('mobile_repair_tickets');
+      const saved = localStorage.getItem('mobile_repair_tickets_v2');
       if (saved) {
         try { return JSON.parse(saved); } catch (e) { console.error(e); }
       }
@@ -32,7 +48,7 @@ export default function Home() {
 
   const [inventory, setInventory] = useState<InventoryItem[]>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('mobile_repair_inventory');
+      const saved = localStorage.getItem('mobile_repair_inventory_v2');
       if (saved) {
         try { return JSON.parse(saved); } catch (e) { console.error(e); }
       }
@@ -42,7 +58,7 @@ export default function Home() {
 
   const [expenses, setExpenses] = useState<ExpenseItem[]>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('mobile_repair_expenses');
+      const saved = localStorage.getItem('mobile_repair_expenses_v2');
       if (saved) {
         try { return JSON.parse(saved); } catch (e) { console.error(e); }
       }
@@ -52,7 +68,7 @@ export default function Home() {
 
   const [shopSettings, setShopSettings] = useState<ShopSettings>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('mobile_repair_settings');
+      const saved = localStorage.getItem('mobile_repair_settings_v2');
       if (saved) {
         try { return JSON.parse(saved); } catch (e) { console.error(e); }
       }
@@ -67,6 +83,7 @@ export default function Home() {
       const trackVal = params.get('track');
       if (trackVal) {
         setTrackingInitialQuery(trackVal);
+        // If someone comes via tracking link, they can view tracking even without login if we want, or if logged in
         setActiveTab('tracking');
       }
     }
@@ -74,19 +91,19 @@ export default function Home() {
 
   // Save to LocalStorage
   useEffect(() => {
-    localStorage.setItem('mobile_repair_tickets', JSON.stringify(tickets));
+    localStorage.setItem('mobile_repair_tickets_v2', JSON.stringify(tickets));
   }, [tickets]);
 
   useEffect(() => {
-    localStorage.setItem('mobile_repair_inventory', JSON.stringify(inventory));
+    localStorage.setItem('mobile_repair_inventory_v2', JSON.stringify(inventory));
   }, [inventory]);
 
   useEffect(() => {
-    localStorage.setItem('mobile_repair_expenses', JSON.stringify(expenses));
+    localStorage.setItem('mobile_repair_expenses_v2', JSON.stringify(expenses));
   }, [expenses]);
 
   useEffect(() => {
-    localStorage.setItem('mobile_repair_settings', JSON.stringify(shopSettings));
+    localStorage.setItem('mobile_repair_settings_v2', JSON.stringify(shopSettings));
   }, [shopSettings]);
 
   // Modal states
@@ -192,108 +209,182 @@ export default function Home() {
     toast.success('تم حذف المصروف');
   };
 
-  return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
-      <Toaster position="top-center" richColors />
-      
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        shopSettings={shopSettings}
-        onOpenAddModal={() => {
-          setTicketToEdit(null);
-          setIsAddEditModalOpen(true);
-        }}
-      />
+  const handleLogout = () => {
+    localStorage.removeItem('mobile_repair_auth_v2');
+    setCurrentUser(null);
+    toast.success('تم تسجيل الخروج بنجاح');
+  };
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {activeTab === 'dashboard' && (
-          <DashboardTab
-            tickets={tickets}
-            inventory={inventory}
-            expenses={expenses}
-            onOpenAddModal={() => {
-              setTicketToEdit(null);
-              setIsAddEditModalOpen(true);
-            }}
-            onSelectTicket={(ticket) => {
-              setTicketToEdit(ticket);
-              setIsAddEditModalOpen(true);
-            }}
-            onPrintReceipt={(ticket) => {
-              setTicketToPrint(ticket);
-              setIsPrintModalOpen(true);
-            }}
-            onSendWhatsApp={(ticket) => {
-              setTicketForWhatsApp(ticket);
-              setIsWhatsAppModalOpen(true);
-            }}
-            onChangeTab={setActiveTab}
-          />
-        )}
+  // If not logged in and not explicitly viewing tracking, show Landing Page
+  if (!currentUser && activeTab !== 'tracking') {
+    return (
+      <div className="min-h-screen bg-background text-foreground font-sans" dir="rtl">
+        <Toaster position="top-center" richColors />
+        <LandingPage
+          onOpenLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
+          onOpenRegister={() => { setAuthMode('register'); setAuthModalOpen(true); }}
+          onOpenTracking={() => setActiveTab('tracking')}
+        />
+        <AuthModal
+          isOpen={authModalOpen}
+          mode={authMode}
+          onClose={() => setAuthModalOpen(false)}
+          onLoginSuccess={(user) => {
+            setCurrentUser(user);
+            setActiveTab('dashboard');
+          }}
+        />
+      </div>
+    );
+  }
 
-        {activeTab === 'tickets' && (
-          <TicketsTab
-            tickets={tickets}
-            onOpenAddModal={() => {
-              setTicketToEdit(null);
-              setIsAddEditModalOpen(true);
-            }}
-            onUpdateStatus={handleUpdateStatus}
-            onDeleteTicket={handleDeleteTicket}
-            onSelectTicket={(ticket) => {
-              setTicketToEdit(ticket);
-              setIsAddEditModalOpen(true);
-            }}
-            onPrintReceipt={(ticket) => {
-              setTicketToPrint(ticket);
-              setIsPrintModalOpen(true);
-            }}
-            onSendWhatsApp={(ticket) => {
-              setTicketForWhatsApp(ticket);
-              setIsWhatsAppModalOpen(true);
-            }}
-            onOpenTracking={(ticketNum) => {
-              setTrackingInitialQuery(ticketNum);
-              setActiveTab('tracking');
-            }}
-          />
-        )}
-
-        {activeTab === 'inventory' && (
-          <InventoryTab
-            inventory={inventory}
-            expenses={expenses}
-            tickets={tickets}
-            onAddInventoryItem={handleAddInventoryItem}
-            onDeleteInventoryItem={handleDeleteInventoryItem}
-            onAddExpense={handleAddExpense}
-            onDeleteExpense={handleDeleteExpense}
-          />
-        )}
-
-        {activeTab === 'reports' && (
-          <ReportsTab
-            tickets={tickets}
-            expenses={expenses}
-            shopSettings={shopSettings}
-          />
-        )}
-
-        {activeTab === 'tracking' && (
+  // If viewing public tracking while not logged in
+  if (!currentUser && activeTab === 'tracking') {
+    return (
+      <div className="min-h-screen bg-background text-foreground font-sans flex flex-col" dir="rtl">
+        <Toaster position="top-center" richColors />
+        <header className="p-4 bg-card border-b border-border flex items-center justify-between max-w-7xl mx-auto w-full">
+          <button
+            onClick={() => setActiveTab('dashboard')}
+            className="text-sm font-bold text-primary hover:underline"
+          >
+            ← العودة للرئيسية
+          </button>
+          <span className="font-extrabold text-base">{shopSettings.shopName}</span>
+          <button
+            onClick={() => { setAuthMode('login'); setAuthModalOpen(true); }}
+            className="text-xs font-bold bg-primary text-primary-foreground px-3.5 py-2 rounded-xl"
+          >
+            تسجيل الدخول
+          </button>
+        </header>
+        <main className="flex-1 p-6 max-w-4xl mx-auto w-full">
           <TrackingTab
             tickets={tickets}
             shopSettings={shopSettings}
             initialQuery={trackingInitialQuery}
           />
-        )}
+        </main>
+        <AuthModal
+          isOpen={authModalOpen}
+          mode={authMode}
+          onClose={() => setAuthModalOpen(false)}
+          onLoginSuccess={(user) => {
+            setCurrentUser(user);
+            setActiveTab('dashboard');
+          }}
+        />
+      </div>
+    );
+  }
 
-        {activeTab === 'settings' && (
-          <SettingsTab
-            shopSettings={shopSettings}
-            onUpdateSettings={setShopSettings}
-          />
-        )}
+  // Logged-in Management Console with Sidebar
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row font-sans" dir="rtl">
+      <Toaster position="top-center" richColors />
+      
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        shopSettings={shopSettings}
+        currentUser={currentUser}
+        onOpenAddModal={() => {
+          setTicketToEdit(null);
+          setIsAddEditModalOpen(true);
+        }}
+        onLogout={handleLogout}
+      />
+
+      <main className="flex-1 p-6 lg:p-10 overflow-y-auto">
+        <div className="max-w-6xl mx-auto">
+          {activeTab === 'dashboard' && (
+            <DashboardTab
+              tickets={tickets}
+              inventory={inventory}
+              expenses={expenses}
+              onOpenAddModal={() => {
+                setTicketToEdit(null);
+                setIsAddEditModalOpen(true);
+              }}
+              onSelectTicket={(ticket) => {
+                setTicketToEdit(ticket);
+                setIsAddEditModalOpen(true);
+              }}
+              onPrintReceipt={(ticket) => {
+                setTicketToPrint(ticket);
+                setIsPrintModalOpen(true);
+              }}
+              onSendWhatsApp={(ticket) => {
+                setTicketForWhatsApp(ticket);
+                setIsWhatsAppModalOpen(true);
+              }}
+              onChangeTab={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'tickets' && (
+            <TicketsTab
+              tickets={tickets}
+              onOpenAddModal={() => {
+                setTicketToEdit(null);
+                setIsAddEditModalOpen(true);
+              }}
+              onUpdateStatus={handleUpdateStatus}
+              onDeleteTicket={handleDeleteTicket}
+              onSelectTicket={(ticket) => {
+                setTicketToEdit(ticket);
+                setIsAddEditModalOpen(true);
+              }}
+              onPrintReceipt={(ticket) => {
+                setTicketToPrint(ticket);
+                setIsPrintModalOpen(true);
+              }}
+              onSendWhatsApp={(ticket) => {
+                setTicketForWhatsApp(ticket);
+                setIsWhatsAppModalOpen(true);
+              }}
+              onOpenTracking={(ticketNum) => {
+                setTrackingInitialQuery(ticketNum);
+                setActiveTab('tracking');
+              }}
+            />
+          )}
+
+          {activeTab === 'inventory' && (
+            <InventoryTab
+              inventory={inventory}
+              expenses={expenses}
+              tickets={tickets}
+              onAddInventoryItem={handleAddInventoryItem}
+              onDeleteInventoryItem={handleDeleteInventoryItem}
+              onAddExpense={handleAddExpense}
+              onDeleteExpense={handleDeleteExpense}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsTab
+              tickets={tickets}
+              expenses={expenses}
+              shopSettings={shopSettings}
+            />
+          )}
+
+          {activeTab === 'tracking' && (
+            <TrackingTab
+              tickets={tickets}
+              shopSettings={shopSettings}
+              initialQuery={trackingInitialQuery}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsTab
+              shopSettings={shopSettings}
+              onUpdateSettings={setShopSettings}
+            />
+          )}
+        </div>
       </main>
 
       <AddEditTicketModal
