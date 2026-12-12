@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 
 interface SuppliersTabProps {
   suppliers: Supplier[];
-  onAddSupplier: (supplier: Omit<Supplier, 'id' | 'paidAmount' | 'remainingAmount'>) => void;
+  onAddSupplier: (supplier: Omit<Supplier, 'id'>) => void;
   onAddPurchase: (supplierId: string, amount: number, method: 'آجل' | 'نقداً') => void;
   onRecordPayment: (supplierId: string, amount: number) => void;
   onDeleteSupplier: (id: string) => void;

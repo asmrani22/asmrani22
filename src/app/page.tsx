@@ -271,7 +271,7 @@ export default function Home() {
   };
 
   // Suppliers handlers
-  const handleAddSupplier = (supplier: Omit<Supplier, 'id' | 'paidAmount' | 'remainingAmount'>) => {
+  const handleAddSupplier = (supplier: Omit<Supplier, 'id'>) => {
     const newSupplier: Supplier = {
       ...supplier,
       id: 'SUP-' + Date.now(),
@@ -516,6 +516,7 @@ export default function Home() {
               tickets={tickets}
               expenses={expenses}
               shopSettings={shopSettings}
+              technicians={technicians}
             />
           )}
 
