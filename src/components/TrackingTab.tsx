@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
-import { Search, Smartphone, CheckCircle2, Clock, Wrench, ArrowRight, ShieldCheck, Phone, DollarSign, Camera } from 'lucide-react';
+import { Search, Smartphone, CheckCircle2, Clock, Wrench, ArrowRight, ShieldCheck, Phone, DollarSign, Camera, RotateCcw } from 'lucide-react';
 
 interface TrackingTabProps {
   tickets: RepairItem[];
@@ -40,6 +40,13 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
     setSearched(true);
   };
 
+  const handleSearchAnother = () => {
+    setQuery('');
+    setSearched(false);
+    setFoundTickets([]);
+    document.getElementById('tracking-code-input')?.focus();
+  };
+
   const getStepIndex = (status: string) => {
     switch (status) {
       case 'قيد الفحص': return 0;
@@ -69,6 +76,7 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
           <label className="block text-xs font-bold text-muted-foreground mb-1.5">{t('tracking.codeLabel')}</label>
           <Search className="absolute right-4 top-11 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <input
+            id="tracking-code-input"
             type="text"
             placeholder={t('tracking.placeholder')}
             value={query}
@@ -88,6 +96,16 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
       {/* Results Section */}
       {searched && (
         <div className="space-y-6">
+          <div className="flex">
+            <button
+              type="button"
+              onClick={handleSearchAnother}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-card text-xs font-bold text-primary hover:bg-muted transition-all shadow-xs"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              {t('tracking.searchAnother')}
+            </button>
+          </div>
           {foundTickets.length === 0 ? (
             <div className="bg-card rounded-3xl p-10 border border-border text-center space-y-3 shadow-sm">
               <Wrench className="w-12 h-12 text-muted-foreground/40 mx-auto" />

@@ -5,8 +5,9 @@ import TrackingTab from '@/components/TrackingTab';
 import { AppSettingsProvider } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
 import { initialTickets, initialShopSettings } from '@/data/initialData';
-import { applyThemeVars } from '@/lib/theme';
-import { Wrench } from 'lucide-react';
+import { applyThemeVars, getThemePreset } from '@/lib/theme';
+import { normalizePhoneForWhatsApp } from '@/lib/countries';
+import { Wrench, Sun, Moon, Globe, MessageCircle } from 'lucide-react';
 import { Toaster } from 'sonner';
 
 /**
@@ -43,6 +44,19 @@ export default function TrackPage() {
   }, [shopSettings.language, shopSettings.themePreset, shopSettings.customBackground, shopSettings.customAccent]);
 
   const isEn = shopSettings.language === 'en';
+  const isDark = getThemePreset(shopSettings.themePreset).dark;
+  const shopWhatsApp = shopSettings.shopPhone
+    ? normalizePhoneForWhatsApp(shopSettings.shopPhone, shopSettings.countryId)
+    : '';
+
+  const persistSettings = (next: ShopSettings) => {
+    setShopSettings(next);
+    try {
+      localStorage.setItem('mobile_repair_settings_v2', JSON.stringify(next));
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   return (
     <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
@@ -53,7 +67,7 @@ export default function TrackPage() {
       >
         <Toaster position="top-center" richColors />
 
-        {/* Public shop header */}
+        {/* Customer-only header: shop identity (non-clickable) + theme/language toggles only */}
         <header className="sticky top-0 z-40 bg-card/90 backdrop-blur border-b border-border shadow-xs">
           <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md shrink-0">
@@ -65,12 +79,25 @@ export default function TrackPage() {
               </h1>
               <p className="text-[11px] text-muted-foreground">{isEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}</p>
             </div>
-            <a
-              href="/"
-              className="ms-auto text-xs font-bold text-primary hover:underline shrink-0"
-            >
-              {isEn ? 'Home' : 'الرئيسية'}
-            </a>
+            <div className="ms-auto flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => persistSettings({ ...shopSettings, themePreset: isDark ? 'tech-blue' : 'charcoal' })}
+                title={isEn ? 'Toggle dark/light mode' : 'تبديل الوضع الليلي/النهاري'}
+                className="w-9 h-9 rounded-xl bg-muted border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-all"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => persistSettings({ ...shopSettings, language: isEn ? 'ar' : 'en' })}
+                title={isEn ? 'Switch to Arabic' : 'Switch to English'}
+                className="h-9 px-3 rounded-xl bg-muted border border-border flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-all"
+              >
+                <Globe className="w-4 h-4" />
+                {isEn ? 'عربي' : 'EN'}
+              </button>
+            </div>
           </div>
         </header>
 
@@ -78,13 +105,23 @@ export default function TrackPage() {
           <TrackingTab tickets={tickets} shopSettings={shopSettings} initialQuery={initialQuery} />
         </main>
 
-        <footer className="p-4 text-center text-[11px] text-muted-foreground border-t border-border">
-          {shopSettings.shopAddress}
-          {shopSettings.shopPhone ? (
-            <>
-              {' · '}
-              <span dir="ltr" className="font-mono">{shopSettings.shopPhone}</span>
-            </>
+        <footer className="p-5 text-center border-t border-border space-y-3">
+          <div className="text-[11px] text-muted-foreground space-y-1">
+            {shopSettings.shopAddress ? <p>{shopSettings.shopAddress}</p> : null}
+            {shopSettings.shopPhone ? (
+              <p dir="ltr" className="font-mono">{shopSettings.shopPhone}</p>
+            ) : null}
+          </div>
+          {shopWhatsApp ? (
+            <a
+              href={`https://wa.me/${shopWhatsApp}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-2xl font-bold text-sm transition-all shadow-md shadow-emerald-600/25 active:scale-95"
+            >
+              <MessageCircle className="w-4 h-4" />
+              {isEn ? 'Contact the shop on WhatsApp' : 'تواصل واتساب مع الورشة'}
+            </a>
           ) : null}
         </footer>
       </div>
