@@ -92,4 +92,10 @@ export interface ShopSettings {
   shopAddress: string;
   taxNumber?: string;
   receiptNote: string;
+  // Country / language / theme customization
+  countryId?: string; // e.g. 'SA', 'EG', 'SD'
+  language?: 'ar' | 'en';
+  themePreset?: string; // preset id from theme.ts
+  customBackground?: string; // hex color, e.g. #0f172a
+  customAccent?: string; // hex color for primary accent
 }

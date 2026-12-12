@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { X, Wrench, Lock, User, Mail, Shield, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
+import { COUNTRIES } from '@/lib/countries';
 
 interface AuthModalProps {
   isOpen: boolean;
   mode: 'login' | 'register';
   onClose: () => void;
-  onLoginSuccess: (user: { name: string; email: string; shopName: string }) => void;
+  onLoginSuccess: (user: { name: string; email: string; shopName: string; countryId?: string }) => void;
 }
 
 export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginSuccess }: AuthModalProps) {
@@ -15,6 +16,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
   const [password, setPassword] = useState('');
   const [managerName, setManagerName] = useState('');
   const [shopName, setShopName] = useState('مركز الإتقان لصيانة الهواتف');
+  const [countryId, setCountryId] = useState('SA');
 
   if (!isOpen) return null;
 
@@ -30,7 +32,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
         toast.error('يرجى إدخال اسم الورشة والمدير');
         return;
       }
-      const userData = { name: managerName, email, shopName };
+      const userData = { name: managerName, email, shopName, countryId };
       localStorage.setItem('mobile_repair_auth_v2', JSON.stringify(userData));
       toast.success('تم إنشاء الحساب وتسجيل الدخول بنجاح!');
       onLoginSuccess(userData);
@@ -97,6 +99,24 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
                     className="w-full pl-4 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">الدولة</label>
+                <select
+                  value={countryId}
+                  onChange={(e) => setCountryId(e.target.value)}
+                  className="w-full px-3.5 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
+                >
+                  {COUNTRIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nameAr} ({c.currencySymbolAr} • +{c.phoneCode})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  سيتم ضبط رمز العملة ومفتاح الاتصال الدولي للواتساب تلقائياً حسب الدولة المختارة.
+                </p>
               </div>
             </>
           )}

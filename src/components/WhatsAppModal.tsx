@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
 import { X, Send } from 'lucide-react';
+import { normalizePhoneForWhatsApp } from '@/lib/countries';
 
 interface WhatsAppModalProps {
   isOpen: boolean;
@@ -15,6 +17,7 @@ export default function WhatsAppModal({
   ticket,
   shopSettings,
 }: WhatsAppModalProps) {
+  const { currencySymbol } = useAppSettings();
   const [messageType, setMessageType] = useState<'intake' | 'ready'>('ready');
   const [message, setMessage] = useState('');
 
@@ -25,17 +28,17 @@ export default function WhatsAppModal({
     const remaining = ticket.remainingAmount !== undefined ? ticket.remainingAmount : Math.max(0, ticket.expectedCost - deposit);
 
     if (messageType === 'intake') {
-      setMessage(`مرحباً بك أ/ ${ticket.customerName} 📱\nنؤكد لك استلام جهازك (${ticket.deviceBrand} ${ticket.deviceModel}) في ${shopSettings.shopName}.\nرقم التذكرة: ${ticket.ticketNumber}\nالعطل المبلغ: ${ticket.faultDescription}\nالتكلفة المتوقعة: ${ticket.expectedCost} ر.س\nالمبلغ المدفوع (عربون): ${deposit} ر.س\nالمبلغ المتبقي: ${remaining} ر.س\n\nيمكنك تتبع حالة صيانة جهازك مباشرة عبر الرابط:\n${trackingUrl}\n\nشكراً لثقتكم بنا! 🛠️`);
+      setMessage(`مرحباً بك أ/ ${ticket.customerName} 📱\nنؤكد لك استلام جهازك (${ticket.deviceBrand} ${ticket.deviceModel}) في ${shopSettings.shopName}.\nرقم التذكرة: ${ticket.ticketNumber}\nالعطل المبلغ: ${ticket.faultDescription}\nالتكلفة المتوقعة: ${ticket.expectedCost} ${currencySymbol}\nالمبلغ المدفوع (عربون): ${deposit} ${currencySymbol}\nالمبلغ المتبقي: ${remaining} ${currencySymbol}\n\nيمكنك تتبع حالة صيانة جهازك مباشرة عبر الرابط:\n${trackingUrl}\n\nشكراً لثقتكم بنا! 🛠️`);
     } else {
-      let financialLine = `التكلفة الإجمالية: ${ticket.expectedCost} ر.س`;
+      let financialLine = `التكلفة الإجمالية: ${ticket.expectedCost} ${currencySymbol}`;
       if (deposit > 0) {
-        financialLine += `\nالمدفوع مقدماً: ${deposit} ر.س\nالمبلغ المتبقي المطلوب دفعه: ${remaining} ر.س`;
+        financialLine += `\nالمدفوع مقدماً: ${deposit} ${currencySymbol}\nالمبلغ المتبقي المطلوب دفعه: ${remaining} ${currencySymbol}`;
       } else {
-        financialLine += `\nالمبلغ المطلوب دفعه: ${ticket.expectedCost} ر.س`;
+        financialLine += `\nالمبلغ المطلوب دفعه: ${ticket.expectedCost} ${currencySymbol}`;
       }
 
       if (remaining === 0) {
-        financialLine = `التكلفة الإجمالية: ${ticket.expectedCost} ر.س (تم السداد بالكامل مقدماً)`;
+        financialLine = `التكلفة الإجمالية: ${ticket.expectedCost} ${currencySymbol} (تم السداد بالكامل مقدماً)`;
       }
 
       const warrantyLine = ticket.warrantyPeriod && ticket.warrantyPeriod !== 'بدون ضمان' 
@@ -48,7 +51,7 @@ export default function WhatsAppModal({
 
   if (!isOpen || !ticket) return null;
 
-  const cleanPhone = ticket.customerPhone.replace(/[^0-9+]/g, '');
+  const cleanPhone = normalizePhoneForWhatsApp(ticket.customerPhone, shopSettings.countryId);
 
   const handleSend = () => {
     const encoded = encodeURIComponent(message);
@@ -69,7 +72,7 @@ export default function WhatsAppModal({
             </div>
             <div>
               <h3 className="font-bold text-lg text-foreground">إرسال إشعار واتساب للعميل</h3>
-              <p className="text-xs text-muted-foreground">رقم الهاتف: <span dir="ltr" className="font-mono">{ticket.customerPhone}</span></p>
+              <p className="text-xs text-muted-foreground">رقم الهاتف: <span dir="ltr" className="font-mono">{ticket.customerPhone}</span> <span className="text-emerald-600 dark:text-emerald-400 font-semibold" dir="ltr">(+{cleanPhone})</span></p>
             </div>
           </div>
           <button

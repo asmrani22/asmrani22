@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, InventoryItem, ExpenseItem } from '@/types/repair';
 import { 
   Wrench, 
@@ -40,6 +41,7 @@ export default function DashboardTab({
   onSendWhatsApp,
   onChangeTab,
 }: DashboardTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   // Calculations
   const underRepairCount = tickets.filter(t => ['قيد الفحص', 'جاري الإصلاح', 'بانتظار قطعة غيار'].includes(t.status)).length;
   const readyCount = tickets.filter(t => t.status === 'جاهز للتسليم').length;
@@ -68,19 +70,19 @@ export default function DashboardTab({
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'قيد الفحص':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300">قيد الفحص</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300">{t('status.قيد الفحص')}</span>;
       case 'جاري الإصلاح':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300">جاري الإصلاح</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300">{t('status.جاري الإصلاح')}</span>;
       case 'بانتظار قطعة غيار':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300">بانتظار قطعة غيار</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300">{t('status.بانتظار قطعة غيار')}</span>;
       case 'جاهز للتسليم':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300">جاهز للتسليم</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300">{t('status.جاهز للتسليم')}</span>;
       case 'تم التسليم':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 dark:bg-slate-800 dark:text-slate-300">تم التسليم</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 dark:bg-slate-800 dark:text-slate-300">{t('status.تم التسليم')}</span>;
       case 'مرفوض/لا يصلح':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300">مرفوض/لا يصلح</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300">{t('status.مرفوض/لا يصلح')}</span>;
       default:
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800">{status}</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800">{t(`status.${status}`)}</span>;
     }
   };
 
@@ -89,9 +91,9 @@ export default function DashboardTab({
       {/* Welcome Banner */}
       <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-card rounded-3xl p-6 border border-border/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
         <div>
-          <h2 className="text-2xl font-black tracking-tight text-foreground">مرحباً بك في لوحة تحكم ورشة الصيانة 🛠️</h2>
+          <h2 className="text-2xl font-black tracking-tight text-foreground">{t('dashboard.welcome')}</h2>
           <p className="text-muted-foreground mt-1 text-sm font-medium">
-            إليك ملخص سريع لحالة الأجهزة، الأرباح، والعمليات الجارية في الورشة اليوم.
+            {t('dashboard.welcomeSub')}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -100,7 +102,7 @@ export default function DashboardTab({
             className="bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all flex items-center gap-2 active:scale-98"
           >
             <Wrench className="w-4 h-4" />
-            استلام جهاز جديد
+            {t('dashboard.newDevice')}
           </button>
         </div>
       </div>
@@ -110,9 +112,9 @@ export default function DashboardTab({
         {/* 1. Under repair */}
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
           <div className="space-y-1">
-            <p className="text-sm font-bold text-muted-foreground">أجهزة قيد الصيانة</p>
+            <p className="text-sm font-bold text-muted-foreground">{t('dashboard.underRepair')}</p>
             <h3 className="text-3xl font-black text-foreground font-mono">{underRepairCount}</h3>
-            <p className="text-xs text-amber-600 dark:text-amber-400 font-bold">تحت المتابعة والفحص</p>
+            <p className="text-xs text-amber-600 dark:text-amber-400 font-bold">{t('dashboard.underRepairSub')}</p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-xs">
             <Clock className="w-6 h-6" />
@@ -122,9 +124,9 @@ export default function DashboardTab({
         {/* 2. Ready for pickup */}
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
           <div className="space-y-1">
-            <p className="text-sm font-bold text-muted-foreground">جاهزة للتسليم</p>
+            <p className="text-sm font-bold text-muted-foreground">{t('dashboard.ready')}</p>
             <h3 className="text-3xl font-black text-foreground font-mono">{readyCount}</h3>
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">بانتظار حضور العميل</p>
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{t('dashboard.readySub')}</p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
             <CheckCircle2 className="w-6 h-6" />
@@ -134,9 +136,9 @@ export default function DashboardTab({
         {/* 3. Delivered today */}
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
           <div className="space-y-1">
-            <p className="text-sm font-bold text-muted-foreground">تم تسليمها اليوم</p>
+            <p className="text-sm font-bold text-muted-foreground">{t('dashboard.deliveredToday')}</p>
             <h3 className="text-3xl font-black text-foreground font-mono">{deliveredTodayCount}</h3>
-            <p className="text-xs text-blue-600 dark:text-blue-400 font-bold">أجهزة مُسلّمة بنجاح</p>
+            <p className="text-xs text-blue-600 dark:text-blue-400 font-bold">{t('dashboard.deliveredTodaySub')}</p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shadow-xs">
             <Truck className="w-6 h-6" />
@@ -146,11 +148,11 @@ export default function DashboardTab({
         {/* 4. Net Profit & Revenue */}
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
           <div className="space-y-1">
-            <p className="text-sm font-bold text-muted-foreground">صافي الأرباح (الإجمالي)</p>
+            <p className="text-sm font-bold text-muted-foreground">{t('dashboard.netProfit')}</p>
             <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-              {netProfit.toLocaleString()} <span className="text-xs font-normal">ر.س</span>
+              {netProfit.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span>
             </h3>
-            <p className="text-xs text-muted-foreground font-mono">إيرادات: {totalRevenue.toLocaleString()} ر.س</p>
+            <p className="text-xs text-muted-foreground font-mono">{t('dashboard.revenue')}: {totalRevenue.toLocaleString()} {currencySymbol}</p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
             <TrendingUp className="w-6 h-6" />
@@ -167,7 +169,7 @@ export default function DashboardTab({
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">تنبيه نواقص المخزون ⚠️</h4>
+                <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">{t('dashboard.lowStock')}</h4>
                 <p className="text-xs text-rose-700 dark:text-rose-300">يوجد {lowStockCount} قطع تحت الحد الأدنى وتحتاج إعادة طلب:</p>
               </div>
             </div>
@@ -175,7 +177,7 @@ export default function DashboardTab({
               onClick={() => onChangeTab('inventory')}
               className="text-xs font-bold bg-rose-600 text-white px-3.5 py-2 rounded-xl hover:bg-rose-700 transition-all"
             >
-              إدارة المخزون
+              {t('dashboard.manageInventory')}
             </button>
           </div>
           <div className="bg-white dark:bg-card rounded-2xl border border-rose-200 dark:border-rose-900/60 overflow-hidden">
@@ -183,10 +185,10 @@ export default function DashboardTab({
               <table className="w-full text-right text-sm">
                 <thead className="bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 uppercase text-xs border-b border-rose-200 dark:border-rose-900/60">
                   <tr>
-                    <th className="px-4 py-2.5 font-semibold">اسم القطعة</th>
-                    <th className="px-4 py-2.5 font-semibold">الكمية المتوفرة</th>
-                    <th className="px-4 py-2.5 font-semibold">الحد الأدنى</th>
-                    <th className="px-4 py-2.5 font-semibold text-center">الوضع</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('dashboard.partName')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('dashboard.availableQty')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('dashboard.minStock')}</th>
+                    <th className="px-4 py-2.5 font-semibold text-center">{t('dashboard.status')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rose-100 dark:divide-rose-900/40">
@@ -198,7 +200,7 @@ export default function DashboardTab({
                       <td className="px-4 py-2.5 text-center">
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-200 text-rose-900 dark:bg-rose-900/60 dark:text-rose-200">
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          نفاد أو متأخر
+                          {t('dashboard.outOfStock')}
                         </span>
                       </td>
                     </tr>
@@ -214,14 +216,14 @@ export default function DashboardTab({
       <div className="bg-card rounded-3xl border border-border shadow-xs overflow-hidden">
         <div className="p-5 border-b border-border flex items-center justify-between">
           <div>
-            <h3 className="font-extrabold text-lg text-foreground">أحدث تذاكر الصيانة</h3>
-            <p className="text-xs text-muted-foreground">آخر الأجهزة المسجلة في النظام وحالتها الحالية</p>
+            <h3 className="font-extrabold text-lg text-foreground">{t('dashboard.recentTickets')}</h3>
+            <p className="text-xs text-muted-foreground">{t('dashboard.recentTicketsSub')}</p>
           </div>
           <button
             onClick={() => onChangeTab('tickets')}
             className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
           >
-            عرض كل التذاكر
+            {t('dashboard.viewAllTickets')}
             <ArrowLeft className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -230,20 +232,20 @@ export default function DashboardTab({
           <table className="w-full text-right text-sm">
             <thead className="bg-muted/50 text-muted-foreground uppercase text-xs">
               <tr>
-                <th className="px-5 py-3.5 font-bold">رقم التذكرة</th>
-                <th className="px-5 py-3.5 font-bold">العميل ورقم الهاتف</th>
-                <th className="px-5 py-3.5 font-bold">الجهاز</th>
-                <th className="px-5 py-3.5 font-bold">العطل</th>
-                <th className="px-5 py-3.5 font-bold">الحساب</th>
-                <th className="px-5 py-3.5 font-bold">الحالة</th>
-                <th className="px-5 py-3.5 font-bold text-center">إجراءات سريعة</th>
+                <th className="px-5 py-3.5 font-bold">{t('dashboard.ticketNumber')}</th>
+                <th className="px-5 py-3.5 font-bold">{t('dashboard.customer')}</th>
+                <th className="px-5 py-3.5 font-bold">{t('dashboard.device')}</th>
+                <th className="px-5 py-3.5 font-bold">{t('dashboard.fault')}</th>
+                <th className="px-5 py-3.5 font-bold">{t('dashboard.account')}</th>
+                <th className="px-5 py-3.5 font-bold">{t('dashboard.status')}</th>
+                <th className="px-5 py-3.5 font-bold text-center">{t('dashboard.quickActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {recentTickets.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center py-8 text-muted-foreground">
-                    لا توجد تذاكر صيانة مسجلة بعد.
+                    {t('dashboard.noTickets')}
                   </td>
                 </tr>
               ) : (
@@ -272,11 +274,11 @@ export default function DashboardTab({
                       </td>
                       <td className="px-5 py-4 text-muted-foreground max-w-xs truncate">{ticket.faultDescription}</td>
                       <td className="px-5 py-4 font-bold text-foreground font-mono">
-                        <div>{ticket.expectedCost} ر.س</div>
+                        <div>{ticket.expectedCost} {currencySymbol}</div>
                         {rem > 0 ? (
-                          <div className="text-[11px] text-amber-600 font-semibold">متبقي: {rem} ر.س</div>
+                          <div className="text-[11px] text-amber-600 font-semibold">{t('dashboard.remaining')}: {rem} {currencySymbol}</div>
                         ) : (
-                          <div className="text-[11px] text-emerald-600 font-semibold">مدفوع بالكامل</div>
+                          <div className="text-[11px] text-emerald-600 font-semibold">{t('dashboard.fullyPaid')}</div>
                         )}
                       </td>
                       <td className="px-5 py-4">

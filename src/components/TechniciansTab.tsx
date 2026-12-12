@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { Technician, RepairItem } from '@/types/repair';
 import { 
   User, 
@@ -23,6 +24,7 @@ export default function TechniciansTab({
   onAddTechnician,
   onDeleteTechnician,
 }: TechniciansTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   const [name, setName] = useState('');
   const [commissionPercent, setCommissionPercent] = useState(20);
 
@@ -53,7 +55,7 @@ export default function TechniciansTab({
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">إدارة الفنيين والعمولات 👨‍🔧</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">{t('technicians.title')}</h2>
           <p className="text-muted-foreground text-sm">
             إضافة فنيي الصيانة وتحديد نسبة عمولتهم من صافي ربح الأجهزة التي أنجزوها.
           </p>
@@ -140,7 +142,7 @@ export default function TechniciansTab({
                     <td className="px-4 py-4 font-bold text-primary font-mono">{tech.commissionPercent}%</td>
                     <td className="px-4 py-4 font-bold text-foreground font-mono">{ticketCount}</td>
                     <td className="px-4 py-4 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                      {commission.toLocaleString()} ر.س
+                      {commission.toLocaleString()} {currencySymbol}
                     </td>
                     <td className="px-4 py-4 text-center">
                       <button
@@ -166,7 +168,7 @@ export default function TechniciansTab({
             إجمالي عمولات الفنيين:
           </div>
           <span className="font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
-            {totalCommission.toLocaleString()} ر.س
+            {totalCommission.toLocaleString()} {currencySymbol}
           </span>
         </div>
       </div>

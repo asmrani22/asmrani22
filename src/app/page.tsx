@@ -9,6 +9,9 @@ import SuppliersTab from '@/components/SuppliersTab';
 import TechniciansTab from '@/components/TechniciansTab';
 import AuthModal from '@/components/AuthModal';
 import TopNavbar from '@/components/TopNavbar';
+import { AppSettingsProvider } from '@/lib/AppSettingsContext';
+import { applyThemeVars } from '@/lib/theme';
+import { getCountry } from '@/lib/countries';
 import SplitDetailsPane from '@/components/SplitDetailsPane';
 import DashboardTab from '@/components/DashboardTab';
 import TicketsTab from '@/components/TicketsTab';
@@ -24,7 +27,7 @@ import { Toaster, toast } from 'sonner';
 
 export default function Home() {
   // Auth state
-  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; shopName: string } | null>(() => {
+  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; shopName: string; countryId?: string } | null>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('mobile_repair_auth_v2');
       if (saved) {
@@ -81,6 +84,11 @@ export default function Home() {
     return initialShopSettings;
   });
 
+  const currencySymbol =
+    shopSettings.language === 'en'
+      ? getCountry(shopSettings.countryId).currencySymbolEn
+      : getCountry(shopSettings.countryId).currencySymbolAr;
+
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('mobile_repair_suppliers_v2');
@@ -100,6 +108,17 @@ export default function Home() {
     }
     return initialTechnicians;
   });
+
+  // Apply language direction (RTL/LTR) and theme colors
+  useEffect(() => {
+    const lang = shopSettings.language === 'en' ? 'en' : 'ar';
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [shopSettings.language]);
+
+  useEffect(() => {
+    applyThemeVars(shopSettings.themePreset, shopSettings.customBackground, shopSettings.customAccent);
+  }, [shopSettings.themePreset, shopSettings.customBackground, shopSettings.customAccent]);
 
   // Check URL params on mount for tracking query (e.g. ?track=REP-1001)
   useEffect(() => {
@@ -303,7 +322,7 @@ export default function Home() {
       }
       return s;
     }));
-    toast.success(`تم تسجيل فاتورة شراء ${amount} ر.س من المورد`);
+    toast.success(`تم تسجيل فاتورة شراء ${amount} ${currencySymbol} من المورد`);
   };
 
   const handleRecordPayment = (supplierId: string, amount: number) => {
@@ -318,7 +337,7 @@ export default function Home() {
       }
       return s;
     }));
-    toast.success(`تم تسجيل دفعة بقيمة ${amount} ر.س`);
+    toast.success(`تم تسجيل دفعة بقيمة ${amount} ${currencySymbol}`);
   };
 
   const handleDeleteSupplier = (id: string) => {
@@ -350,7 +369,8 @@ export default function Home() {
   // If not logged in and not explicitly viewing tracking, show Landing Page
   if (!currentUser && activeTab !== 'tracking') {
     return (
-      <div className="min-h-screen bg-background text-foreground font-sans" dir="rtl">
+      <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
+      <div className="min-h-screen bg-background text-foreground font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
         <Toaster position="top-center" richColors />
         <LandingPage
           onOpenLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
@@ -363,17 +383,20 @@ export default function Home() {
           onClose={() => setAuthModalOpen(false)}
           onLoginSuccess={(user) => {
             setCurrentUser(user);
+            if (user.countryId) setShopSettings((prev) => ({ ...prev, countryId: user.countryId }));
             setActiveTab('dashboard');
           }}
         />
       </div>
+      </AppSettingsProvider>
     );
   }
 
   // If viewing public tracking while not logged in
   if (!currentUser && activeTab === 'tracking') {
     return (
-      <div className="min-h-screen bg-background text-foreground font-sans flex flex-col" dir="rtl">
+      <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
+      <div className="min-h-screen bg-background text-foreground flex flex-col" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
         <Toaster position="top-center" richColors />
         <header className="p-4 bg-card border-b border-border flex items-center justify-between max-w-7xl mx-auto w-full">
           <button
@@ -403,10 +426,12 @@ export default function Home() {
           onClose={() => setAuthModalOpen(false)}
           onLoginSuccess={(user) => {
             setCurrentUser(user);
+            if (user.countryId) setShopSettings((prev) => ({ ...prev, countryId: user.countryId }));
             setActiveTab('dashboard');
           }}
         />
       </div>
+      </AppSettingsProvider>
     );
   }
 
@@ -535,7 +560,8 @@ export default function Home() {
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
+    <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
       <Toaster position="top-center" richColors />
 
       <TopNavbar
@@ -621,5 +647,6 @@ export default function Home() {
         shopSettings={shopSettings}
       />
     </div>
+    </AppSettingsProvider>
   );
 }

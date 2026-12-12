@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
 import { Search, Smartphone, CheckCircle2, Clock, Wrench, ArrowRight, ShieldCheck, Phone, DollarSign, Camera } from 'lucide-react';
 
@@ -9,6 +10,7 @@ interface TrackingTabProps {
 }
 
 export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }: TrackingTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   const [query, setQuery] = useState(initialQuery);
   const [searched, setSearched] = useState(false);
   const [foundTickets, setFoundTickets] = useState<RepairItem[]>([]);
@@ -55,7 +57,7 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
         <div className="inline-flex w-14 h-14 rounded-2xl bg-primary text-primary-foreground items-center justify-center shadow-lg shadow-primary/25 mb-2">
           <Smartphone className="w-7 h-7" />
         </div>
-        <h2 className="text-3xl font-black tracking-tight text-foreground">تتبع حالة جهازك في الصيانة 🔍</h2>
+        <h2 className="text-3xl font-black tracking-tight text-foreground">{t('tracking.title')}</h2>
         <p className="text-muted-foreground text-sm max-w-md mx-auto">
           أدخل رقم التذكرة (مثل REP-1001) أو رقم هاتفك للاستعلام عن جهازك ومعرفة موعد الاستلام والمبلغ المتبقي.
         </p>
@@ -126,16 +128,16 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
                     <div className="sm:col-span-2 pt-2 border-t border-border grid grid-cols-3 gap-2 text-center">
                       <div className="p-2.5 bg-card rounded-xl border border-border">
                         <span className="text-muted-foreground text-[11px] block">الإجمالي المتوقع</span>
-                        <span className="font-extrabold text-foreground font-mono">{ticket.expectedCost} ر.س</span>
+                        <span className="font-extrabold text-foreground font-mono">{ticket.expectedCost} {currencySymbol}</span>
                       </div>
                       <div className="p-2.5 bg-card rounded-xl border border-border">
                         <span className="text-muted-foreground text-[11px] block">المدفوع (عربون)</span>
-                        <span className="font-extrabold text-emerald-600 font-mono">{deposit} ر.س</span>
+                        <span className="font-extrabold text-emerald-600 font-mono">{deposit} {currencySymbol}</span>
                       </div>
                       <div className="p-2.5 bg-card rounded-xl border border-border">
                         <span className="text-muted-foreground text-[11px] block">المتبقي للدفع</span>
                         <span className={`font-extrabold font-mono ${remaining > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
-                          {remaining} ر.س
+                          {remaining} {currencySymbol}
                         </span>
                       </div>
                     </div>

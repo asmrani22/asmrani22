@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { Supplier } from '@/types/repair';
 import { 
   Package, 
@@ -28,6 +29,7 @@ export default function SuppliersTab({
   onRecordPayment,
   onDeleteSupplier,
 }: SuppliersTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   const [showAddSupplier, setShowAddSupplier] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -86,7 +88,7 @@ export default function SuppliersTab({
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">دفتر حسابات الموردين / التجار 🏭</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">{t('suppliers.title')}</h2>
           <p className="text-muted-foreground text-sm">
             إدارة الموردين وتسجيل فواتير الشراء والدفعات المسددة، مع متابعة الرصيد المتبقي.
           </p>
@@ -105,21 +107,21 @@ export default function SuppliersTab({
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs space-y-1">
           <p className="text-sm font-bold text-muted-foreground">إجمالي الديون المستحقة للتجار</p>
           <h3 className="text-3xl font-black text-rose-600 dark:text-rose-400 font-mono">
-            {totalRemaining.toLocaleString()} <span className="text-xs font-normal">ر.س</span>
+            {totalRemaining.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span>
           </h3>
           <p className="text-xs text-muted-foreground font-medium">مجموع باقي المدفوعات لكل تاجر</p>
         </div>
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs space-y-1">
           <p className="text-sm font-bold text-muted-foreground">إجمالي فواتير الشراء</p>
           <h3 className="text-3xl font-black text-foreground font-mono">
-            {totalPurchased.toLocaleString()} <span className="text-xs font-normal">ر.س</span>
+            {totalPurchased.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span>
           </h3>
           <p className="text-xs text-muted-foreground font-medium">المبلغ الإجمالي للمشتريات</p>
         </div>
         <div className="bg-card rounded-3xl p-5 border border-border shadow-xs space-y-1">
           <p className="text-sm font-bold text-muted-foreground">إجمالي الدفعات المسددة</p>
           <h3 className="text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-            {totalPaid.toLocaleString()} <span className="text-xs font-normal">ر.س</span>
+            {totalPaid.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span>
           </h3>
           <p className="text-xs text-muted-foreground font-medium">إجمالي تم السداد</p>
         </div>
@@ -203,10 +205,10 @@ export default function SuppliersTab({
                     <tr key={s.id} className="hover:bg-muted/30 transition-colors">
                       <td className="px-4 py-4 font-bold text-foreground">{s.name}</td>
                       <td className="px-4 py-4 font-mono text-muted-foreground">{s.phone}</td>
-                      <td className="px-4 py-4 font-bold text-foreground">{s.purchaseAmount.toLocaleString()} ر.س</td>
-                      <td className="px-4 py-4 font-semibold text-emerald-600 dark:text-emerald-400">{s.paidAmount.toLocaleString()} ر.س</td>
+                      <td className="px-4 py-4 font-bold text-foreground">{s.purchaseAmount.toLocaleString()} {currencySymbol}</td>
+                      <td className="px-4 py-4 font-semibold text-emerald-600 dark:text-emerald-400">{s.paidAmount.toLocaleString()} {currencySymbol}</td>
                       <td className={s.remainingAmount > 0 ? 'px-4 py-4 font-bold text-rose-600 dark:text-rose-400' : 'px-4 py-4 font-semibold text-emerald-600'}>
-                        {s.remainingAmount.toLocaleString()} ر.س
+                        {s.remainingAmount.toLocaleString()} {currencySymbol}
                       </td>
                     </tr>
                   ))
@@ -238,7 +240,7 @@ export default function SuppliersTab({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-muted-foreground mb-1.5">المبلغ (ر.س)</label>
+                <label className="block text-xs font-bold text-muted-foreground mb-1.5">المبلغ ({currencySymbol})</label>
                 <input
                   type="number"
                   min="0"
@@ -295,13 +297,13 @@ export default function SuppliersTab({
                   <option value="">اختر المورد</option>
                   {suppliers.map(s => (
                     <option key={s.id} value={s.id}>
-                      {s.name} (رصيد: {s.remainingAmount} ر.س)
+                      {s.name} (رصيد: {s.remainingAmount} {currencySymbol})
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-muted-foreground mb-1.5">المبلغ المسدد (ر.س)</label>
+                <label className="block text-xs font-bold text-muted-foreground mb-1.5">المبلغ المسدد ({currencySymbol})</label>
                 <input
                   type="number"
                   min="0"

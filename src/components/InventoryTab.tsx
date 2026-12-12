@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { InventoryItem, ExpenseItem, RepairItem } from '@/types/repair';
 import { Package, Plus, Trash2, DollarSign, TrendingUp, AlertTriangle, Tag, Receipt, Calendar } from 'lucide-react';
 
@@ -21,6 +22,7 @@ export default function InventoryTab({
   onAddExpense,
   onDeleteExpense,
 }: InventoryTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   const [activeSubTab, setActiveSubTab] = useState<'inventory' | 'expenses'>('inventory');
 
   // New inventory form state
@@ -83,7 +85,7 @@ export default function InventoryTab({
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">المخزون والمصروفات والأرباح 📦</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">{t('inventory.title')}</h2>
           <p className="text-muted-foreground text-sm">
             إدارة قطع الغيار، تتبع مصروفات الورشة، وحساب صافي الأرباح بدقة.
           </p>
@@ -112,19 +114,19 @@ export default function InventoryTab({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs">
           <p className="text-sm font-medium text-muted-foreground">إجمالي الإيرادات (المكتملة)</p>
-          <h3 className="text-2xl font-extrabold text-foreground mt-1">{totalRevenue.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-2xl font-extrabold text-foreground mt-1">{totalRevenue.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs">
           <p className="text-sm font-medium text-muted-foreground">تكلفة قطع الغيار المستخدمة</p>
-          <h3 className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">{totalSparePartsCost.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">{totalSparePartsCost.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs">
           <p className="text-sm font-medium text-muted-foreground">إجمالي مصروفات الورشة</p>
-          <h3 className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">{totalExpenses.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">{totalExpenses.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs bg-gradient-to-br from-emerald-500/10 via-transparent to-transparent">
           <p className="text-sm font-medium text-muted-foreground">صافي الأرباح الصافية</p>
-          <h3 className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{netProfit.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{netProfit.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
       </div>
 
@@ -183,7 +185,7 @@ export default function InventoryTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">سعر الشراء (ر.س)</label>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">سعر الشراء ({currencySymbol})</label>
                   <input
                     type="number"
                     min="0"
@@ -194,7 +196,7 @@ export default function InventoryTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">سعر البيع المقترح (ر.س)</label>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">سعر البيع المقترح ({currencySymbol})</label>
                   <input
                     type="number"
                     min="0"
@@ -278,10 +280,10 @@ export default function InventoryTab({
                             {item.minStock}
                           </td>
                           <td className="px-5 py-4 text-muted-foreground">
-                            {item.purchasePrice} ر.س
+                            {item.purchasePrice} {currencySymbol}
                           </td>
                           <td className="px-5 py-4 font-semibold text-foreground">
-                            {item.sellingPrice} ر.س
+                            {item.sellingPrice} {currencySymbol}
                           </td>
                           <td className="px-5 py-4">
                             {isLow ? (
@@ -346,7 +348,7 @@ export default function InventoryTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">المبلغ (ر.س)</label>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">المبلغ ({currencySymbol})</label>
                   <input
                     type="number"
                     min="1"
@@ -429,7 +431,7 @@ export default function InventoryTab({
                           </span>
                         </td>
                         <td className="px-5 py-4 font-bold text-rose-600 dark:text-rose-400">
-                          {expense.amount.toLocaleString()} ر.س
+                          {expense.amount.toLocaleString()} {currencySymbol}
                         </td>
                         <td className="px-5 py-4 text-muted-foreground">
                           {expense.date}

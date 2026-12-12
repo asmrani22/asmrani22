@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Wrench,
   LayoutDashboard,
@@ -15,8 +15,12 @@ import {
   Menu,
   X,
   Columns2,
+  Palette,
+  Languages,
 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
+import { useAppSettings } from '@/lib/AppSettingsContext';
+import { THEME_PRESETS, getThemePreset } from '@/lib/theme';
 
 interface TopNavbarProps {
   activeTab: string;
@@ -32,14 +36,14 @@ interface TopNavbarProps {
 }
 
 const navItems = [
-  { id: 'dashboard', label: 'لوحة القيادة', icon: LayoutDashboard },
-  { id: 'tickets', label: 'تذاكر الصيانة', icon: Ticket },
-  { id: 'inventory', label: 'المخزون والمصروفات', icon: Package },
-  { id: 'suppliers', label: 'دفتر الموردين / التجار', icon: Users },
-  { id: 'technicians', label: 'الفنيين والعمولات', icon: UserCheck },
-  { id: 'reports', label: 'التقارير المالية', icon: BarChart3 },
-  { id: 'tracking', label: 'تتبع جهازك (عام)', icon: Search },
-  { id: 'settings', label: 'إعدادات الورشة', icon: Settings },
+  { id: 'dashboard', icon: LayoutDashboard },
+  { id: 'tickets', icon: Ticket },
+  { id: 'inventory', icon: Package },
+  { id: 'suppliers', icon: Users },
+  { id: 'technicians', icon: UserCheck },
+  { id: 'reports', icon: BarChart3 },
+  { id: 'tracking', icon: Search },
+  { id: 'settings', icon: Settings },
 ];
 
 export default function TopNavbar({
@@ -54,19 +58,15 @@ export default function TopNavbar({
   onSetSplitRatio,
   onCloseSplit,
 }: TopNavbarProps) {
-  const [isDark, setIsDark] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const { settings, updateSettings, language, setLanguage, t } = useAppSettings();
 
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      setIsDark(document.documentElement.classList.contains('dark'));
-    }
-  }, []);
+  const currentPreset = getThemePreset(settings.themePreset);
+  const isDark = currentPreset.dark;
 
   const toggleTheme = () => {
-    const next = !isDark;
-    document.documentElement.classList.toggle('dark', next);
-    setIsDark(next);
+    updateSettings({ ...settings, themePreset: isDark ? 'tech-blue' : 'charcoal' });
   };
 
   const renderNavItem = (item: (typeof navItems)[number]) => {
@@ -86,7 +86,7 @@ export default function TopNavbar({
         }`}
       >
         <Icon className={`w-5 h-5 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
-        {item.label}
+        {t(`nav.${item.id}`)}
       </button>
     );
   };
@@ -103,7 +103,7 @@ export default function TopNavbar({
             <h1 className="font-bold text-lg leading-tight text-foreground">{shopSettings.shopName}</h1>
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              النظام الاحترافي نشط
+              {t('topbar.systemActive')}
             </p>
           </div>
         </div>
@@ -115,20 +115,94 @@ export default function TopNavbar({
         <button
           onClick={() => setMobileMenuOpen((o) => !o)}
           className="lg:hidden flex items-center gap-2 px-3 py-2 rounded-xl bg-muted text-foreground hover:bg-muted/80 transition-all shrink-0"
-          aria-label="القائمة"
+          aria-label="Menu"
         >
           {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
 
-        {/* Left: actions (theme toggle, split view, logout) */}
+        {/* Left: actions (theme, colors, language, split view, logout) */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={toggleTheme}
-            title={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+            title={isDark ? t('topbar.themeLight') : t('topbar.themeDark')}
             className="w-9 h-9 rounded-xl bg-muted text-foreground hover:bg-muted/80 flex items-center justify-center transition-all"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
+
+          {/* Theme & colors shortcut */}
+          <div className="relative">
+            <button
+              onClick={() => setThemeMenuOpen((o) => !o)}
+              title={t('topbar.theme')}
+              className="w-9 h-9 rounded-xl bg-muted text-foreground hover:bg-muted/80 flex items-center justify-center transition-all"
+            >
+              <Palette className="w-4 h-4" />
+            </button>
+            {themeMenuOpen && (
+              <div className="absolute end-0 top-full mt-2 w-72 bg-card border border-border rounded-2xl shadow-xl p-4 z-50 space-y-3">
+                <p className="text-xs font-bold text-muted-foreground">{t('settings.themePreset')}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {THEME_PRESETS.map((preset) => {
+                    const isActive = currentPreset.id === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        onClick={() => updateSettings({ ...settings, themePreset: preset.id })}
+                        className={`flex flex-col items-center gap-1.5 p-2 rounded-xl border transition-all ${
+                          isActive ? 'border-primary ring-2 ring-primary/30' : 'border-border hover:border-primary/50'
+                        }`}
+                        title={language === 'en' ? preset.nameEn : preset.nameAr}
+                      >
+                        <span
+                          className="w-full h-7 rounded-md border border-border"
+                          style={{ backgroundColor: preset.vars['--background'], position: 'relative', overflow: 'hidden' }}
+                        >
+                          <span className="absolute inset-x-0 bottom-0 h-2" style={{ backgroundColor: preset.vars['--primary'] }}></span>
+                        </span>
+                        <span className="text-[10px] font-bold text-foreground leading-tight text-center">
+                          {language === 'en' ? preset.nameEn : preset.nameAr}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <label className="flex items-center gap-2 text-[11px] font-bold text-muted-foreground cursor-pointer">
+                    <input
+                      type="color"
+                      value={settings.customBackground || '#f7f9fc'}
+                      onChange={(e) => updateSettings({ ...settings, customBackground: e.target.value })}
+                      className="w-7 h-7 rounded cursor-pointer bg-transparent border-0 p-0"
+                      dir="ltr"
+                    />
+                    {t('settings.bgColor')}
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] font-bold text-muted-foreground cursor-pointer">
+                    <input
+                      type="color"
+                      value={settings.customAccent || '#3b5bdb'}
+                      onChange={(e) => updateSettings({ ...settings, customAccent: e.target.value })}
+                      className="w-7 h-7 rounded cursor-pointer bg-transparent border-0 p-0"
+                      dir="ltr"
+                    />
+                    {t('settings.accentColor')}
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Language toggle (عربي / EN) */}
+          <button
+            onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
+            title={language === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold bg-muted text-foreground hover:bg-muted/80 transition-all"
+          >
+            <Languages className="w-4 h-4" />
+            {language === 'ar' ? 'EN' : 'عربي'}
+          </button>
+
           <button
             onClick={onToggleSplit}
             title="Split View"
@@ -140,15 +214,15 @@ export default function TopNavbar({
             }`}
           >
             <Columns2 className="w-4 h-4" />
-            <span>وضع تقسيم الشاشة</span>
+            <span>{t('topbar.splitView')}</span>
           </button>
           <button
             onClick={onLogout}
-            title="تسجيل الخروج"
+            title={t('topbar.logout')}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all"
           >
             <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">تسجيل الخروج</span>
+            <span className="hidden sm:inline">{t('topbar.logout')}</span>
           </button>
         </div>
       </div>
@@ -156,7 +230,7 @@ export default function TopNavbar({
       {/* Split ratio controls (only when split view is active) */}
       {splitView && (
         <div className="border-t border-border bg-muted/30 px-4 py-2 flex items-center gap-2">
-          <span className="text-xs font-bold text-muted-foreground">وضع التقسيم:</span>
+          <span className="text-xs font-bold text-muted-foreground">{t('topbar.splitMode')}</span>
           <button
             onClick={() => onSetSplitRatio('50-50')}
             className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
@@ -181,7 +255,7 @@ export default function TopNavbar({
             onClick={onCloseSplit}
             className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all"
           >
-            إغلاق اللوحة
+            {t('topbar.closePane')}
           </button>
         </div>
       )}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { Wrench, Smartphone, ShieldCheck, Zap, BarChart3, MessageSquare, ArrowLeft, CheckCircle2, Phone, MapPin, Lock, UserPlus } from 'lucide-react';
 
 interface LandingPageProps {
@@ -8,6 +9,7 @@ interface LandingPageProps {
 }
 
 export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTracking }: LandingPageProps) {
+  const { currencySymbol } = useAppSettings();
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
       {/* Top Navbar */}
@@ -108,7 +110,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
                   <div className="bg-muted/40 p-4 rounded-2xl space-y-2 text-xs">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">التكلفة المتوقعة:</span>
-                      <span className="font-bold font-mono">850 ر.س</span>
+                      <span className="font-bold font-mono">850 {currencySymbol}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">حالة الفحص:</span>

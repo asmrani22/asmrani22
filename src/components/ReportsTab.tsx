@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ExpenseItem, InventoryItem, ShopSettings, Technician } from '@/types/repair';
 import { BarChart3, Calendar, DollarSign, TrendingUp, Printer, Package, Wrench } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
@@ -11,6 +12,7 @@ interface ReportsTabProps {
 }
 
 export default function ReportsTab({ tickets, expenses, shopSettings, technicians }: ReportsTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   const currentDate = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(currentDate.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(currentDate.getFullYear());
@@ -71,7 +73,7 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
       {/* Header & Selectors */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">التقارير المالية الشهرية 📊</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">{t('reports.title')}</h2>
           <p className="text-muted-foreground text-sm">
             عرض ملخص الدخل، تكاليف قطع الغيار، المصروفات، وصافي الأرباح لكل شهر.
           </p>
@@ -109,19 +111,19 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs">
           <p className="text-sm font-medium text-muted-foreground">إجمالي الدخل (المُسلّمة)</p>
-          <h3 className="text-2xl font-extrabold text-foreground mt-1">{totalRevenue.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-2xl font-extrabold text-foreground mt-1">{totalRevenue.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs">
           <p className="text-sm font-medium text-muted-foreground">تكلفة قطع الغيار</p>
-          <h3 className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">{totalSpareParts.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">{totalSpareParts.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs">
           <p className="text-sm font-medium text-muted-foreground">مصروفات الورشة</p>
-          <h3 className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">{totalExp.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">{totalExp.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
         <div className="bg-card rounded-2xl p-5 border border-border shadow-xs bg-gradient-to-br from-emerald-500/10 via-transparent to-transparent">
           <p className="text-sm font-medium text-muted-foreground">صافي الربح النهائي</p>
-          <h3 className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{netProfit.toLocaleString()} <span className="text-xs font-normal">ر.س</span></h3>
+          <h3 className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{netProfit.toLocaleString()} <span className="text-xs font-normal">{currencySymbol}</span></h3>
         </div>
       </div>
 
@@ -180,9 +182,9 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
                       <td className="px-5 py-4 font-bold text-primary font-mono">{t.ticketNumber}</td>
                       <td className="px-5 py-4 font-medium text-foreground">{t.customerName}</td>
                       <td className="px-5 py-4 text-foreground">{t.deviceBrand} {t.deviceModel}</td>
-                      <td className="px-5 py-4 font-bold text-foreground">{t.expectedCost} ر.س</td>
-                      <td className="px-5 py-4 text-rose-600">{t.sparePartsCost} ر.س</td>
-                      <td className="px-5 py-4 font-bold text-emerald-600">{profit} ر.س</td>
+                      <td className="px-5 py-4 font-bold text-foreground">{t.expectedCost} {currencySymbol}</td>
+                      <td className="px-5 py-4 text-rose-600">{t.sparePartsCost} {currencySymbol}</td>
+                      <td className="px-5 py-4 font-bold text-emerald-600">{profit} {currencySymbol}</td>
                     </tr>
                   );
                 })
@@ -228,8 +230,8 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
                       <td className="px-5 py-4 font-bold text-foreground">{tech.name}</td>
                       <td className="px-5 py-4 font-bold text-primary font-mono">{tech.commissionPercent}%</td>
                       <td className="px-5 py-4 font-bold text-foreground font-mono">{assigned.length}</td>
-                      <td className="px-5 py-4 font-bold text-foreground">{sumExpected.toLocaleString()} ر.س</td>
-                      <td className="px-5 py-4 font-bold text-emerald-600 dark:text-emerald-400">{commission.toLocaleString()} ر.س</td>
+                      <td className="px-5 py-4 font-bold text-foreground">{sumExpected.toLocaleString()} {currencySymbol}</td>
+                      <td className="px-5 py-4 font-bold text-emerald-600 dark:text-emerald-400">{commission.toLocaleString()} {currencySymbol}</td>
                     </tr>
                   );
                 })

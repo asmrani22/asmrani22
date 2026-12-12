@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, RepairStatus, DeviceCondition, WarrantyPeriod, Technician } from '@/types/repair';
 import { calculateWarrantyExpiry } from '@/lib/warranty';
 import { 
@@ -50,6 +51,7 @@ export default function AddEditTicketModal({
   existingTickets = [],
   technicians = [],
 }: AddEditTicketModalProps) {
+  const { currencySymbol } = useAppSettings();
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('+966');
   const [deviceBrand, setDeviceBrand] = useState('Apple');
@@ -551,7 +553,7 @@ export default function AddEditTicketModal({
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               {/* Expected Total Cost */}
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">التكلفة الإجمالية (ر.س) *</label>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">التكلفة الإجمالية ({currencySymbol}) *</label>
                 <input
                   type="number"
                   min="0"
@@ -581,7 +583,7 @@ export default function AddEditTicketModal({
                 <div className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-black font-mono border ${
                   remainingAmount > 0 ? 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600'
                 }`}>
-                  {remainingAmount} ر.س {remainingAmount === 0 && '(مدفوع بالكامل)'}
+                  {remainingAmount} {currencySymbol} {remainingAmount === 0 && '(مدفوع بالكامل)'}
                 </div>
               </div>
 

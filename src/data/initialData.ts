@@ -6,6 +6,9 @@ export const initialShopSettings: ShopSettings = {
   shopAddress: 'الرياض - شارع الملك فهد - مجمع الاتصالات',
   taxNumber: '300123456700003',
   receiptNote: 'الورشة غير مسؤولة عن البيانات داخل الجهاز، ويسقط حق المطالبة بالجهاز بعد مرور 30 يوماً من تاريخ الإشعار. الضمان يسري لمدة 30 يوماً على القطع المستبدلة ما لم يُذكر عيب سوء استخدام.',
+  countryId: 'SA',
+  language: 'ar',
+  themePreset: 'tech-blue',
 };
 
 const defaultCondition: DeviceCondition = {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, RepairStatus } from '@/types/repair';
 import { 
   Search, 
@@ -58,6 +59,7 @@ export default function TicketsTab({
   onSendWhatsApp,
   onOpenTracking,
 }: TicketsTabProps) {
+  const { currencySymbol, t } = useAppSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [brandFilter, setBrandFilter] = useState<string>('الكل');
@@ -92,17 +94,17 @@ export default function TicketsTab({
   const getStatusBadge = (status: RepairStatus) => {
     switch (status) {
       case 'قيد الفحص':
-        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300">قيد الفحص</span>;
+        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300">{t('status.قيد الفحص')}</span>;
       case 'جاري الإصلاح':
-        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300">جاري الإصلاح</span>;
+        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300">{t('status.جاري الإصلاح')}</span>;
       case 'بانتظار قطعة غيار':
-        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300">بانتظار قطعة غيار</span>;
+        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300">{t('status.بانتظار قطعة غيار')}</span>;
       case 'جاهز للتسليم':
-        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300">جاهز للتسليم</span>;
+        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300">{t('status.جاهز للتسليم')}</span>;
       case 'تم التسليم':
-        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 dark:bg-slate-800 dark:text-slate-300">تم التسليم</span>;
+        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 dark:bg-slate-800 dark:text-slate-300">{t('status.تم التسليم')}</span>;
       case 'مرفوض/لا يصلح':
-        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300">مرفوض/لا يصلح</span>;
+        return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300">{t('status.مرفوض/لا يصلح')}</span>;
       default:
         return <span className="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800">{status}</span>;
     }
@@ -112,9 +114,9 @@ export default function TicketsTab({
     <div className="space-y-6 pb-12">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black tracking-tight text-foreground">إدارة تذاكر صيانة الهواتف 📱</h2>
+          <h2 className="text-2xl font-black tracking-tight text-foreground">{t('tickets.title')}</h2>
           <p className="text-muted-foreground text-sm">
-            عرض وتعديل وتتبع جميع الأجهزة الواردة للورشة وحالات إصلاحها والعربون والملصقات بدقة.
+            {t('tickets.subtitle')}
           </p>
         </div>
         <button
@@ -122,7 +124,7 @@ export default function TicketsTab({
           className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all active:scale-98"
         >
           <Plus className="w-4 h-4" />
-          إضافة تذكرة صيانة جديدة
+          {t('tickets.addNew')}
         </button>
       </div>
 
@@ -133,7 +135,7 @@ export default function TicketsTab({
             <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="بحث برقم التذكرة، اسم العميل، الهاتف، أو IMEI..."
+              placeholder={t('tickets.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -146,7 +148,7 @@ export default function TicketsTab({
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full px-3 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              <option value="الكل">جميع الحالات</option>
+              <option value="الكل">{t('tickets.allStatuses')}</option>
               {allStatuses.map(status => (
                 <option key={status} value={status}>{status}</option>
               ))}
@@ -159,7 +161,7 @@ export default function TicketsTab({
               onChange={(e) => setBrandFilter(e.target.value)}
               className="w-full px-3 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              <option value="الكل">جميع الماركات</option>
+              <option value="الكل">{t('tickets.allBrands')}</option>
               {brands.filter(b => b !== 'الكل').map(brand => (
                 <option key={brand} value={brand}>{brand}</option>
               ))}
@@ -188,7 +190,7 @@ export default function TicketsTab({
                   <td colSpan={6} className="text-center py-12 text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Wrench className="w-10 h-10 text-muted-foreground/40" />
-                      <p className="font-bold text-base">لا توجد تذاكر مطابقة لبحثك</p>
+                      <p className="font-bold text-base">{t('tickets.noMatch')}</p>
                     </div>
                   </td>
                 </tr>
@@ -280,15 +282,15 @@ export default function TicketsTab({
                       <td className="px-5 py-4">
                         <div className="space-y-0.5">
                           <div className="font-bold text-foreground text-sm font-mono">
-                            الإجمالي: {ticket.expectedCost} ر.س
+                            الإجمالي: {ticket.expectedCost} {currencySymbol}
                           </div>
                           <div className="text-xs text-emerald-600 dark:text-emerald-400 font-mono">
-                            المدفوع: {ticket.depositAmount || 0} ر.س
+                            المدفوع: {ticket.depositAmount || 0} {currencySymbol}
                           </div>
                           <div>
                             {rem > 0 ? (
                               <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-mono font-bold text-xs">
-                                المتبقي: {rem} ر.س
+                                المتبقي: {rem} {currencySymbol}
                               </span>
                             ) : (
                               <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 font-bold text-[11px]">

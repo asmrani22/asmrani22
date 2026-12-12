@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
 import { X, Printer, Wrench, ShieldCheck, KeyRound, Camera } from 'lucide-react';
 
@@ -15,6 +16,7 @@ export default function PrintReceiptModal({
   ticket,
   shopSettings,
 }: PrintReceiptModalProps) {
+  const { currencySymbol } = useAppSettings();
   if (!isOpen || !ticket) return null;
 
   const handlePrint = () => {
@@ -158,15 +160,15 @@ export default function PrintReceiptModal({
           <div className="bg-slate-900 text-white p-4 rounded-2xl space-y-2">
             <div className="flex justify-between items-center text-xs text-slate-300">
               <span>التكلفة الإجمالية المتوقعة للإصلاح:</span>
-              <span className="font-bold font-mono text-white text-sm">{ticket.expectedCost} ر.س</span>
+              <span className="font-bold font-mono text-white text-sm">{ticket.expectedCost} {currencySymbol}</span>
             </div>
             <div className="flex justify-between items-center text-xs text-emerald-400">
               <span>المبلغ المدفوع مقدماً (عربون):</span>
-              <span className="font-bold font-mono text-sm">{ticket.depositAmount || 0} ر.س</span>
+              <span className="font-bold font-mono text-sm">{ticket.depositAmount || 0} {currencySymbol}</span>
             </div>
             <div className="border-t border-slate-800 pt-2 flex justify-between items-center">
               <span className="text-xs font-bold text-amber-400">المبلغ المتبقي المستحق عند التسليم:</span>
-              <span className="text-xl font-black font-mono text-amber-400">{rem} ر.س</span>
+              <span className="text-xl font-black font-mono text-amber-400">{rem} {currencySymbol}</span>
             </div>
           </div>
 

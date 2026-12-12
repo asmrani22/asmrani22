@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
 import { X, Printer, Tag, Lock, Smartphone, User, Calendar } from 'lucide-react';
 
@@ -15,6 +16,7 @@ export default function DeviceStickerModal({
   ticket,
   shopSettings,
 }: DeviceStickerModalProps) {
+  const { currencySymbol } = useAppSettings();
   if (!isOpen || !ticket) return null;
 
   const handlePrint = () => {
@@ -114,7 +116,7 @@ export default function DeviceStickerModal({
                   <span className="bg-slate-200 px-1 rounded font-mono text-[10px]">{passcode}</span>
                 </div>
                 {ticket.remainingAmount > 0 ? (
-                  <span className="text-[9px] font-bold text-rose-700">متبقي: {ticket.remainingAmount} ر.س</span>
+                  <span className="text-[9px] font-bold text-rose-700">متبقي: {ticket.remainingAmount} {currencySymbol}</span>
                 ) : (
                   <span className="text-[9px] font-bold text-emerald-700">مدفوع بالكامل</span>
                 )}
