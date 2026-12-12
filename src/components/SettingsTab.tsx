@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ShopSettings } from '@/types/repair';
-import { Settings, Save, Database, ShieldCheck, CheckCircle, Globe, Palette, Languages } from 'lucide-react';
+import { Settings, Save, Database, ShieldCheck, CheckCircle, Globe, Palette, Languages, MapPin } from 'lucide-react';
 import { COUNTRIES } from '@/lib/countries';
 import { THEME_PRESETS } from '@/lib/theme';
 import { useAppSettings } from '@/lib/AppSettingsContext';
@@ -110,6 +110,20 @@ export default function SettingsTab({ shopSettings, onUpdateSettings }: Settings
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5" />
+              {t('settings.weatherCity')}
+            </label>
+            <input
+              type="text"
+              value={formData.weatherCity || ''}
+              onChange={(e) => setFormData({ ...formData, weatherCity: e.target.value })}
+              placeholder={language === 'en' ? 'e.g. Jeddah, Alexandria' : 'مثال: جدة، الإسكندرية، أم درمان'}
+              className={inputClass}
+            />
+            <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">{t('settings.weatherCityHint')}</p>
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-muted-foreground mb-1">{t('settings.receiptNote')}</label>

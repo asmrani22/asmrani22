@@ -98,4 +98,5 @@ export interface ShopSettings {
   themePreset?: string; // preset id from theme.ts
   customBackground?: string; // hex color, e.g. #0f172a
   customAccent?: string; // hex color for primary accent
+  weatherCity?: string; // optional manual city name for live weather, e.g. 'الرياض'
 }

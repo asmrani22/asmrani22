@@ -6,18 +6,22 @@ export interface CountryInfo {
   currencySymbolAr: string; // display symbol in Arabic UI, e.g. 'ر.س'
   currencySymbolEn: string; // display symbol in English UI, e.g. 'SAR'
   currencyCode: string; // ISO code, e.g. 'SAR'
+  capitalAr: string; // capital city (Arabic), used as weather fallback location
+  capitalEn: string;
+  latitude: number; // capital coordinates for live weather fallback
+  longitude: number;
 }
 
 export const COUNTRIES: CountryInfo[] = [
-  { id: 'EG', nameAr: 'مصر', nameEn: 'Egypt', phoneCode: '20', currencySymbolAr: 'ج.م', currencySymbolEn: 'EGP', currencyCode: 'EGP' },
-  { id: 'SD', nameAr: 'السودان ❤️', nameEn: 'Sudan ❤️', phoneCode: '249', currencySymbolAr: 'ج.س', currencySymbolEn: 'SDG', currencyCode: 'SDG' },
-  { id: 'SA', nameAr: 'السعودية', nameEn: 'Saudi Arabia', phoneCode: '966', currencySymbolAr: 'ر.س', currencySymbolEn: 'SAR', currencyCode: 'SAR' },
-  { id: 'AE', nameAr: 'الإمارات', nameEn: 'UAE', phoneCode: '971', currencySymbolAr: 'د.إ', currencySymbolEn: 'AED', currencyCode: 'AED' },
-  { id: 'KW', nameAr: 'الكويت', nameEn: 'Kuwait', phoneCode: '965', currencySymbolAr: 'د.ك', currencySymbolEn: 'KWD', currencyCode: 'KWD' },
-  { id: 'JO', nameAr: 'الأردن', nameEn: 'Jordan', phoneCode: '962', currencySymbolAr: 'د.أ', currencySymbolEn: 'JOD', currencyCode: 'JOD' },
-  { id: 'IQ', nameAr: 'العراق', nameEn: 'Iraq', phoneCode: '964', currencySymbolAr: 'د.ع', currencySymbolEn: 'IQD', currencyCode: 'IQD' },
-  { id: 'MA', nameAr: 'المغرب', nameEn: 'Morocco', phoneCode: '212', currencySymbolAr: 'د.م', currencySymbolEn: 'MAD', currencyCode: 'MAD' },
-  { id: 'DZ', nameAr: 'الجزائر', nameEn: 'Algeria', phoneCode: '213', currencySymbolAr: 'د.ج', currencySymbolEn: 'DZD', currencyCode: 'DZD' },
+  { id: 'EG', nameAr: 'مصر', nameEn: 'Egypt', phoneCode: '20', currencySymbolAr: 'ج.م', currencySymbolEn: 'EGP', currencyCode: 'EGP', capitalAr: 'القاهرة', capitalEn: 'Cairo', latitude: 30.0444, longitude: 31.2357 },
+  { id: 'SD', nameAr: 'السودان ❤️', nameEn: 'Sudan ❤️', phoneCode: '249', currencySymbolAr: 'ج.س', currencySymbolEn: 'SDG', currencyCode: 'SDG', capitalAr: 'الخرطوم', capitalEn: 'Khartoum', latitude: 15.5007, longitude: 32.5599 },
+  { id: 'SA', nameAr: 'السعودية', nameEn: 'Saudi Arabia', phoneCode: '966', currencySymbolAr: 'ر.س', currencySymbolEn: 'SAR', currencyCode: 'SAR', capitalAr: 'الرياض', capitalEn: 'Riyadh', latitude: 24.7136, longitude: 46.6753 },
+  { id: 'AE', nameAr: 'الإمارات', nameEn: 'UAE', phoneCode: '971', currencySymbolAr: 'د.إ', currencySymbolEn: 'AED', currencyCode: 'AED', capitalAr: 'أبوظبي', capitalEn: 'Abu Dhabi', latitude: 24.4539, longitude: 54.3773 },
+  { id: 'KW', nameAr: 'الكويت', nameEn: 'Kuwait', phoneCode: '965', currencySymbolAr: 'د.ك', currencySymbolEn: 'KWD', currencyCode: 'KWD', capitalAr: 'مدينة الكويت', capitalEn: 'Kuwait City', latitude: 29.3759, longitude: 47.9774 },
+  { id: 'JO', nameAr: 'الأردن', nameEn: 'Jordan', phoneCode: '962', currencySymbolAr: 'د.أ', currencySymbolEn: 'JOD', currencyCode: 'JOD', capitalAr: 'عمّان', capitalEn: 'Amman', latitude: 31.9539, longitude: 35.9106 },
+  { id: 'IQ', nameAr: 'العراق', nameEn: 'Iraq', phoneCode: '964', currencySymbolAr: 'د.ع', currencySymbolEn: 'IQD', currencyCode: 'IQD', capitalAr: 'بغداد', capitalEn: 'Baghdad', latitude: 33.3152, longitude: 44.3661 },
+  { id: 'MA', nameAr: 'المغرب', nameEn: 'Morocco', phoneCode: '212', currencySymbolAr: 'د.م', currencySymbolEn: 'MAD', currencyCode: 'MAD', capitalAr: 'الرباط', capitalEn: 'Rabat', latitude: 34.0209, longitude: -6.8416 },
+  { id: 'DZ', nameAr: 'الجزائر', nameEn: 'Algeria', phoneCode: '213', currencySymbolAr: 'د.ج', currencySymbolEn: 'DZD', currencyCode: 'DZD', capitalAr: 'الجزائر العاصمة', capitalEn: 'Algiers', latitude: 36.7538, longitude: 3.0588 },
 ];
 
 export const DEFAULT_COUNTRY_ID = 'SA';

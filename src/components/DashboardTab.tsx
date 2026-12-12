@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
+import WeatherGreetingBanner from '@/components/WeatherGreetingBanner';
 import { RepairItem, InventoryItem, ExpenseItem } from '@/types/repair';
 import { 
   Wrench, 
@@ -90,24 +91,8 @@ export default function DashboardTab({
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-card rounded-3xl p-6 border border-border/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
-        <div>
-          <h2 className="text-2xl font-black tracking-tight text-foreground">{t('dashboard.welcome')}</h2>
-          <p className="text-muted-foreground mt-1 text-sm font-medium">
-            {t('dashboard.welcomeSub')}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onOpenAddModal}
-            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all flex items-center gap-2 active:scale-98"
-          >
-            <Wrench className="w-4 h-4" />
-            {t('dashboard.newDevice')}
-          </button>
-        </div>
-      </div>
+      {/* Smart Greeting & Live Weather Banner */}
+      <WeatherGreetingBanner onOpenAddModal={onOpenAddModal} />
 
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
