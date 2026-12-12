@@ -21,6 +21,7 @@ interface DashboardTabProps {
   expenses: ExpenseItem[];
   onOpenAddModal: () => void;
   onSelectTicket: (ticket: RepairItem) => void;
+  onSelectTicketForSplit?: (ticket: RepairItem) => void;
   onPrintReceipt: (ticket: RepairItem) => void;
   onPrintSticker?: (ticket: RepairItem) => void;
   onSendWhatsApp: (ticket: RepairItem) => void;
@@ -33,6 +34,7 @@ export default function DashboardTab({
   expenses,
   onOpenAddModal,
   onSelectTicket,
+  onSelectTicketForSplit,
   onPrintReceipt,
   onPrintSticker,
   onSendWhatsApp,
@@ -249,7 +251,15 @@ export default function DashboardTab({
                   const rem = ticket.remainingAmount !== undefined ? ticket.remainingAmount : Math.max(0, ticket.expectedCost - (ticket.depositAmount || 0));
                   return (
                     <tr key={ticket.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="px-5 py-4 font-black text-primary font-mono">{ticket.ticketNumber}</td>
+                      <td className="px-5 py-4">
+                        <button
+                          onClick={() => onSelectTicketForSplit?.(ticket)}
+                          className="font-black text-primary font-mono hover:underline"
+                          title="عرض التفاصيل"
+                        >
+                          {ticket.ticketNumber}
+                        </button>
+                      </td>
                       <td className="px-5 py-4">
                         <div className="font-bold text-foreground">{ticket.customerName}</div>
                         <div className="text-xs text-muted-foreground font-mono" dir="ltr">{ticket.customerPhone}</div>

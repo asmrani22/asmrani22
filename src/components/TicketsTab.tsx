@@ -30,6 +30,7 @@ interface TicketsTabProps {
   onUpdateStatus: (ticketId: string, newStatus: RepairStatus) => void;
   onDeleteTicket: (ticketId: string) => void;
   onSelectTicket: (ticket: RepairItem) => void;
+  onSelectTicketForSplit?: (ticket: RepairItem) => void;
   onPrintReceipt: (ticket: RepairItem) => void;
   onPrintSticker: (ticket: RepairItem) => void;
   onSendWhatsApp: (ticket: RepairItem) => void;
@@ -51,6 +52,7 @@ export default function TicketsTab({
   onUpdateStatus,
   onDeleteTicket,
   onSelectTicket,
+  onSelectTicketForSplit,
   onPrintReceipt,
   onPrintSticker,
   onSendWhatsApp,
@@ -197,7 +199,10 @@ export default function TicketsTab({
                     <tr key={ticket.id} className="hover:bg-muted/30 transition-colors">
                       <td className="px-5 py-4">
                         <button
-                          onClick={() => onOpenTracking(ticket.ticketNumber)}
+                          onClick={() => {
+                            if (onSelectTicketForSplit) onSelectTicketForSplit(ticket);
+                            onOpenTracking(ticket.ticketNumber);
+                          }}
                           className="font-extrabold text-primary hover:underline font-mono text-left block text-base"
                         >
                           {ticket.ticketNumber}

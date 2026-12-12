@@ -8,7 +8,8 @@ import LandingPage from '@/components/LandingPage';
 import SuppliersTab from '@/components/SuppliersTab';
 import TechniciansTab from '@/components/TechniciansTab';
 import AuthModal from '@/components/AuthModal';
-import Sidebar from '@/components/Sidebar';
+import TopNavbar from '@/components/TopNavbar';
+import SplitDetailsPane from '@/components/SplitDetailsPane';
 import DashboardTab from '@/components/DashboardTab';
 import TicketsTab from '@/components/TicketsTab';
 import InventoryTab from '@/components/InventoryTab';
@@ -149,6 +150,15 @@ export default function Home() {
 
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [ticketForWhatsApp, setTicketForWhatsApp] = useState<RepairItem | null>(null);
+
+  // Split view state
+  const [splitView, setSplitView] = useState(false);
+  const [splitRatio, setSplitRatio] = useState<'50-50' | '60-40'>('60-40');
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+
+  const handleSelectTicketForSplit = (ticket: RepairItem) => {
+    setSelectedTicketId(ticket.id);
+  };
 
   const nextTicketNumber = React.useMemo(() => {
     if (tickets.length === 0) return 'REP-1001';
@@ -400,142 +410,184 @@ export default function Home() {
     );
   }
 
-  // Logged-in Management Console with Sidebar
+  // Logged-in Management Console with Top Navigation Bar
+  // Extract tab content to reuse in split view
+  const tabContent = (
+    <>
+      {activeTab === 'dashboard' && (
+        <DashboardTab
+          tickets={tickets}
+          inventory={inventory}
+          expenses={expenses}
+          onOpenAddModal={() => {
+            setTicketToEdit(null);
+            setIsAddEditModalOpen(true);
+          }}
+          onSelectTicket={(ticket) => {
+            setTicketToEdit(ticket);
+            setIsAddEditModalOpen(true);
+          }}
+          onSelectTicketForSplit={handleSelectTicketForSplit}
+          onPrintReceipt={(ticket) => {
+            setTicketToPrint(ticket);
+            setIsPrintModalOpen(true);
+          }}
+          onPrintSticker={(ticket) => {
+            setTicketForSticker(ticket);
+            setIsStickerModalOpen(true);
+          }}
+          onSendWhatsApp={(ticket) => {
+            setTicketForWhatsApp(ticket);
+            setIsWhatsAppModalOpen(true);
+          }}
+          onChangeTab={setActiveTab}
+        />
+      )}
+
+      {activeTab === 'tickets' && (
+        <TicketsTab
+          tickets={tickets}
+          onOpenAddModal={() => {
+            setTicketToEdit(null);
+            setIsAddEditModalOpen(true);
+          }}
+          onUpdateStatus={handleUpdateStatus}
+          onDeleteTicket={handleDeleteTicket}
+          onSelectTicket={(ticket) => {
+            setTicketToEdit(ticket);
+            setIsAddEditModalOpen(true);
+          }}
+          onSelectTicketForSplit={handleSelectTicketForSplit}
+          onPrintReceipt={(ticket) => {
+            setTicketToPrint(ticket);
+            setIsPrintModalOpen(true);
+          }}
+          onPrintSticker={(ticket) => {
+            setTicketForSticker(ticket);
+            setIsStickerModalOpen(true);
+          }}
+          onSendWhatsApp={(ticket) => {
+            setTicketForWhatsApp(ticket);
+            setIsWhatsAppModalOpen(true);
+          }}
+          onOpenTracking={(ticketNum) => {
+            setTrackingInitialQuery(ticketNum);
+            setActiveTab('tracking');
+          }}
+        />
+      )}
+
+      {activeTab === 'inventory' && (
+        <InventoryTab
+          inventory={inventory}
+          expenses={expenses}
+          tickets={tickets}
+          onAddInventoryItem={handleAddInventoryItem}
+          onDeleteInventoryItem={handleDeleteInventoryItem}
+          onAddExpense={handleAddExpense}
+          onDeleteExpense={handleDeleteExpense}
+        />
+      )}
+
+      {activeTab === 'suppliers' && (
+        <SuppliersTab
+          suppliers={suppliers}
+          onAddSupplier={handleAddSupplier}
+          onAddPurchase={handleAddPurchase}
+          onRecordPayment={handleRecordPayment}
+          onDeleteSupplier={handleDeleteSupplier}
+        />
+      )}
+
+      {activeTab === 'technicians' && (
+        <TechniciansTab
+          technicians={technicians}
+          tickets={tickets}
+          onAddTechnician={handleAddTechnician}
+          onDeleteTechnician={handleDeleteTechnician}
+        />
+      )}
+
+      {activeTab === 'reports' && (
+        <ReportsTab
+          tickets={tickets}
+          expenses={expenses}
+          shopSettings={shopSettings}
+          technicians={technicians}
+        />
+      )}
+
+      {activeTab === 'tracking' && (
+        <TrackingTab
+          tickets={tickets}
+          shopSettings={shopSettings}
+          initialQuery={trackingInitialQuery}
+        />
+      )}
+
+      {activeTab === 'settings' && (
+        <SettingsTab
+          shopSettings={shopSettings}
+          onUpdateSettings={setShopSettings}
+        />
+      )}
+    </>
+  );
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row font-sans" dir="rtl">
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
       <Toaster position="top-center" richColors />
-      
-      <Sidebar
+
+      <TopNavbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         shopSettings={shopSettings}
         currentUser={currentUser}
-        onOpenAddModal={() => {
-          setTicketToEdit(null);
-          setIsAddEditModalOpen(true);
-        }}
         onLogout={handleLogout}
+        splitView={splitView}
+        onToggleSplit={() => setSplitView((v) => !v)}
+        splitRatio={splitRatio}
+        onSetSplitRatio={setSplitRatio}
+        onCloseSplit={() => setSplitView(false)}
       />
 
-      <main className="flex-1 p-6 lg:p-10 overflow-y-auto">
-        <div className="max-w-6xl mx-auto">
-          {activeTab === 'dashboard' && (
-            <DashboardTab
-              tickets={tickets}
-              inventory={inventory}
-              expenses={expenses}
-              onOpenAddModal={() => {
-                setTicketToEdit(null);
-                setIsAddEditModalOpen(true);
-              }}
-              onSelectTicket={(ticket) => {
-                setTicketToEdit(ticket);
-                setIsAddEditModalOpen(true);
-              }}
-              onPrintReceipt={(ticket) => {
-                setTicketToPrint(ticket);
-                setIsPrintModalOpen(true);
-              }}
-              onPrintSticker={(ticket) => {
-                setTicketForSticker(ticket);
-                setIsStickerModalOpen(true);
-              }}
-              onSendWhatsApp={(ticket) => {
-                setTicketForWhatsApp(ticket);
-                setIsWhatsAppModalOpen(true);
-              }}
-              onChangeTab={setActiveTab}
-            />
-          )}
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        {splitView ? (
+          <>
+            {/* Right pane: main tab content (60% or 50%) */}
+            <div className={`min-w-0 flex flex-col ${splitRatio === '60-40' ? 'w-full lg:w-[60%]' : 'w-full lg:w-1/2'}`}>
+              <div className="flex-1 overflow-y-auto p-6 lg:p-10">
+                <div className="max-w-6xl mx-auto">{tabContent}</div>
+              </div>
+            </div>
 
-          {activeTab === 'tickets' && (
-            <TicketsTab
-              tickets={tickets}
-              onOpenAddModal={() => {
-                setTicketToEdit(null);
-                setIsAddEditModalOpen(true);
-              }}
-              onUpdateStatus={handleUpdateStatus}
-              onDeleteTicket={handleDeleteTicket}
-              onSelectTicket={(ticket) => {
-                setTicketToEdit(ticket);
-                setIsAddEditModalOpen(true);
-              }}
-              onPrintReceipt={(ticket) => {
-                setTicketToPrint(ticket);
-                setIsPrintModalOpen(true);
-              }}
-              onPrintSticker={(ticket) => {
-                setTicketForSticker(ticket);
-                setIsStickerModalOpen(true);
-              }}
-              onSendWhatsApp={(ticket) => {
-                setTicketForWhatsApp(ticket);
-                setIsWhatsAppModalOpen(true);
-              }}
-              onOpenTracking={(ticketNum) => {
-                setTrackingInitialQuery(ticketNum);
-                setActiveTab('tracking');
-              }}
-            />
-          )}
-
-          {activeTab === 'inventory' && (
-            <InventoryTab
-              inventory={inventory}
-              expenses={expenses}
-              tickets={tickets}
-              onAddInventoryItem={handleAddInventoryItem}
-              onDeleteInventoryItem={handleDeleteInventoryItem}
-              onAddExpense={handleAddExpense}
-              onDeleteExpense={handleDeleteExpense}
-            />
-          )}
-
-          {activeTab === 'suppliers' && (
-            <SuppliersTab
-              suppliers={suppliers}
-              onAddSupplier={handleAddSupplier}
-              onAddPurchase={handleAddPurchase}
-              onRecordPayment={handleRecordPayment}
-              onDeleteSupplier={handleDeleteSupplier}
-            />
-          )}
-
-          {activeTab === 'technicians' && (
-            <TechniciansTab
-              technicians={technicians}
-              tickets={tickets}
-              onAddTechnician={handleAddTechnician}
-              onDeleteTechnician={handleDeleteTechnician}
-            />
-          )}
-
-          {activeTab === 'reports' && (
-            <ReportsTab
-              tickets={tickets}
-              expenses={expenses}
-              shopSettings={shopSettings}
-              technicians={technicians}
-            />
-          )}
-
-          {activeTab === 'tracking' && (
-            <TrackingTab
-              tickets={tickets}
-              shopSettings={shopSettings}
-              initialQuery={trackingInitialQuery}
-            />
-          )}
-
-          {activeTab === 'settings' && (
-            <SettingsTab
-              shopSettings={shopSettings}
-              onUpdateSettings={setShopSettings}
-            />
-          )}
-        </div>
-      </main>
+            {/* Left pane: Details & Quick Actions (40% or 50%) */}
+            <div className={`min-w-0 border-s border-border ${splitRatio === '60-40' ? 'w-full lg:w-[40%]' : 'w-full lg:w-1/2'}`}>
+              <div className="h-full overflow-y-auto">
+                <SplitDetailsPane
+                  tickets={tickets}
+                  selectedTicketId={selectedTicketId}
+                  onSelectTicket={setSelectedTicketId}
+                  onUpdateStatus={handleUpdateStatus}
+                  onSendWhatsApp={(ticket) => {
+                    setTicketForWhatsApp(ticket);
+                    setIsWhatsAppModalOpen(true);
+                  }}
+                  onPrintReceipt={(ticket) => {
+                    setTicketToPrint(ticket);
+                    setIsPrintModalOpen(true);
+                  }}
+                  technicians={technicians}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <main className="flex-1 p-6 lg:p-10 overflow-y-auto">
+            <div className="max-w-6xl mx-auto">{tabContent}</div>
+          </main>
+        )}
+      </div>
 
       {/* Modals */}
       <AddEditTicketModal
