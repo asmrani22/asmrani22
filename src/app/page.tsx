@@ -7,11 +7,22 @@ import { calculateWarrantyExpiry } from '@/lib/warranty';
 import LandingPage from '@/components/LandingPage';
 import SuppliersTab from '@/components/SuppliersTab';
 import TechniciansTab from '@/components/TechniciansTab';
-import AuthModal from '@/components/AuthModal';
+import AuthModal, { PlatformUser } from '@/components/AuthModal';
+import SuperAdminPanel from '@/components/SuperAdminPanel';
+import {
+  AUTH_KEY,
+  PLATFORM_SUPPORT_PHONE,
+  WorkshopAccount,
+  ensureLegacyWorkshop,
+  isSubscriptionExpired,
+  isSuperAdminEmail,
+  loadWorkshops,
+  saveWorkshops,
+} from '@/lib/platform';
 import TopNavbar from '@/components/TopNavbar';
 import { AppSettingsProvider } from '@/lib/AppSettingsContext';
 import { applyThemeVars, getThemePreset } from '@/lib/theme';
-import { X, Wrench, Sun, Moon, Globe, MessageCircle } from 'lucide-react';
+import { X, Wrench, Sun, Moon, Globe, MessageCircle, Eye, Lock, UserPlus, AlertTriangle } from 'lucide-react';
 import { getCountry, normalizePhoneForWhatsApp } from '@/lib/countries';
 import SplitDetailsPane from '@/components/SplitDetailsPane';
 import DashboardTab from '@/components/DashboardTab';
@@ -28,7 +39,7 @@ import { Toaster, toast } from 'sonner';
 
 export default function Home() {
   // Auth state
-  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; shopName: string; countryId?: string } | null>(() => {
+  const [currentUser, setCurrentUser] = useState<PlatformUser | null>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('mobile_repair_auth_v2');
       if (saved) {
@@ -40,6 +51,36 @@ export default function Home() {
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [workshops, setWorkshops] = useState<WorkshopAccount[]>(() =>
+    typeof window !== 'undefined' ? loadWorkshops() : []
+  );
+  const [guestWarnOpen, setGuestWarnOpen] = useState(false);
+
+  const isGuest = currentUser?.role === 'guest';
+  const isSuperAdmin = currentUser?.role === 'superadmin' || isSuperAdminEmail(currentUser?.email);
+
+  // Upgrade pre-multi-tenant sessions to workshop accounts (grandfathering).
+  useEffect(() => {
+    if (!currentUser || currentUser.role) return;
+    if (isSuperAdminEmail(currentUser.email)) {
+      setCurrentUser({ ...currentUser, role: 'superadmin' });
+      return;
+    }
+    const acc = ensureLegacyWorkshop(currentUser);
+    setWorkshops(loadWorkshops());
+    setCurrentUser({ ...currentUser, role: 'workshop', workshopId: acc.id, subscriptionEndsAt: acc.subscriptionEndsAt });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Refresh the workshops registry whenever the auth modal closes (registrations happen there).
+  useEffect(() => {
+    if (!authModalOpen) setWorkshops(loadWorkshops());
+  }, [authModalOpen]);
+
+  const handleUpdateWorkshops = (next: WorkshopAccount[]) => {
+    setWorkshops(next);
+    saveWorkshops(next);
+  };
 
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [trackingInitialQuery, setTrackingInitialQuery] = useState<string>('');
@@ -221,8 +262,49 @@ export default function Home() {
     return `REP-${maxNum + 1}`;
   }, [tickets]);
 
+  // Guest (demo) read-only guard: returns true when the action must be blocked.
+  const guardGuestEdit = (): boolean => {
+    if (!isGuest) return false;
+    setGuestWarnOpen(true);
+    return true;
+  };
+
+  const openNewTicket = () => {
+    if (guardGuestEdit()) return;
+    setTicketToEdit(null);
+    setIsAddEditModalOpen(true);
+  };
+
+  const openEditTicket = (ticket: RepairItem) => {
+    if (guardGuestEdit()) return;
+    setTicketToEdit(ticket);
+    setIsAddEditModalOpen(true);
+  };
+
+  const handleUpdateSettings = (next: ShopSettings) => {
+    if (guardGuestEdit()) return;
+    setShopSettings(next);
+  };
+
+  const handleGuestLogin = () => {
+    setCurrentUser({ name: 'زائر', email: 'guest@demo.local', shopName: shopSettings.shopName, role: 'guest' });
+    setActiveTab('dashboard');
+    setSplitView(false);
+    setMobileDetailsOpen(false);
+  };
+
+  const goCreateAccountFromGuest = () => {
+    setGuestWarnOpen(false);
+    localStorage.removeItem(AUTH_KEY);
+    setCurrentUser(null);
+    setActiveTab('dashboard');
+    setAuthMode('register');
+    setAuthModalOpen(true);
+  };
+
   // Handlers
   const handleSaveTicket = (ticketData: Omit<RepairItem, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+    if (guardGuestEdit()) return;
     const deposit = Number(ticketData.depositAmount || 0);
     const expected = Number(ticketData.expectedCost || 0);
     const remaining = Math.max(0, expected - deposit);
@@ -295,6 +377,7 @@ export default function Home() {
   };
 
   const handleUpdateStatus = (ticketId: string, newStatus: RepairStatus) => {
+    if (guardGuestEdit()) return;
     const target = tickets.find((t) => t.id === ticketId);
     const becameReady = !!target && newStatus === 'جاهز للتسليم' && target.status !== 'جاهز للتسليم';
     setTickets(prev => prev.map(t => {
@@ -321,34 +404,40 @@ export default function Home() {
   };
 
   const handleDeleteTicket = (ticketId: string) => {
+    if (guardGuestEdit()) return;
     setTickets(prev => prev.filter(t => t.id !== ticketId));
     toast.success('تم حذف التذكرة بنجاح');
   };
 
   const handleAddInventoryItem = (item: Omit<InventoryItem, 'id'>) => {
+    if (guardGuestEdit()) return;
     const newItem: InventoryItem = { id: 'INV-' + Date.now(), ...item };
     setInventory(prev => [newItem, ...prev]);
     toast.success('تم إضافة قطعة الغيار للمخزون بنجاح');
   };
 
   const handleDeleteInventoryItem = (id: string) => {
+    if (guardGuestEdit()) return;
     setInventory(prev => prev.filter(i => i.id !== id));
     toast.success('تم حذف القطعة من المخزون');
   };
 
   const handleAddExpense = (expense: Omit<ExpenseItem, 'id'>) => {
+    if (guardGuestEdit()) return;
     const newExp: ExpenseItem = { id: 'EXP-' + Date.now(), ...expense };
     setExpenses(prev => [newExp, ...prev]);
     toast.success('تم تسجيل المصروف بنجاح');
   };
 
   const handleDeleteExpense = (id: string) => {
+    if (guardGuestEdit()) return;
     setExpenses(prev => prev.filter(e => e.id !== id));
     toast.success('تم حذف المصروف');
   };
 
   // Suppliers handlers
   const handleAddSupplier = (supplier: Omit<Supplier, 'id'>) => {
+    if (guardGuestEdit()) return;
     const newSupplier: Supplier = {
       ...supplier,
       id: 'SUP-' + Date.now(),
@@ -360,6 +449,7 @@ export default function Home() {
   };
 
   const handleAddPurchase = (supplierId: string, amount: number, method: 'آجل' | 'نقداً') => {
+    if (guardGuestEdit()) return;
     setSuppliers(prev => prev.map(s => {
       if (s.id === supplierId) {
         return {
@@ -374,6 +464,7 @@ export default function Home() {
   };
 
   const handleRecordPayment = (supplierId: string, amount: number) => {
+    if (guardGuestEdit()) return;
     setSuppliers(prev => prev.map(s => {
       if (s.id === supplierId) {
         const paidAmount = s.paidAmount + amount;
@@ -389,12 +480,14 @@ export default function Home() {
   };
 
   const handleDeleteSupplier = (id: string) => {
+    if (guardGuestEdit()) return;
     setSuppliers(prev => prev.filter(s => s.id !== id));
     toast.success('تم حذف المورد');
   };
 
   // Technicians handlers
   const handleAddTechnician = (tech: Omit<Technician, 'id'>) => {
+    if (guardGuestEdit()) return;
     const newTech: Technician = {
       ...tech,
       id: 'TECH-' + Date.now(),
@@ -404,13 +497,15 @@ export default function Home() {
   };
 
   const handleDeleteTechnician = (id: string) => {
+    if (guardGuestEdit()) return;
     setTechnicians(prev => prev.filter(t => t.id !== id));
     toast.success('تم حذف الفني');
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('mobile_repair_auth_v2');
+    localStorage.removeItem(AUTH_KEY);
     setCurrentUser(null);
+    setGuestWarnOpen(false);
     toast.success('تم تسجيل الخروج بنجاح');
   };
 
@@ -424,16 +519,19 @@ export default function Home() {
           onOpenLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
           onOpenRegister={() => { setAuthMode('register'); setAuthModalOpen(true); }}
           onOpenTracking={() => setActiveTab('tracking')}
+          onGuestMode={handleGuestLogin}
         />
         <AuthModal
           isOpen={authModalOpen}
           mode={authMode}
           onClose={() => setAuthModalOpen(false)}
           onLoginSuccess={(user) => {
+            setWorkshops(loadWorkshops());
             setCurrentUser(user);
             if (user.countryId) setShopSettings((prev) => ({ ...prev, countryId: user.countryId }));
             setActiveTab('dashboard');
           }}
+          onGuestLogin={handleGuestLogin}
         />
       </div>
       </AppSettingsProvider>
@@ -517,6 +615,67 @@ export default function Home() {
     );
   }
 
+  // Subscription gate: pending / suspended / expired workshop accounts cannot enter the console.
+  const myWorkshop =
+    currentUser?.role === 'workshop'
+      ? workshops.find(
+          (w) =>
+            (currentUser.workshopId && w.id === currentUser.workshopId) ||
+            w.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+        )
+      : undefined;
+
+  if (currentUser?.role === 'workshop' && myWorkshop && (myWorkshop.status !== 'active' || isSubscriptionExpired(myWorkshop))) {
+    const gateTitle =
+      myWorkshop.status === 'pending'
+        ? 'حسابك قيد المراجعة والتفعيل'
+        : myWorkshop.status === 'suspended'
+          ? 'تم إيقاف حساب ورشتك'
+          : 'انتهى اشتراكك';
+    const gateMessage =
+      myWorkshop.status === 'pending'
+        ? 'تم استلام طلب إنشاء حسابك بنجاح، حسابك قيد المراجعة والتفعيل من قبل الإدارة. سيتم إتاحة الدخول إلى لوحة تحكم ورشتك فور اعتماد الطلب.'
+        : myWorkshop.status === 'suspended'
+          ? 'تم إيقاف حساب ورشتك من قبل إدارة المنصة. يرجى التواصل مع الإدارة لمعرفة التفاصيل واستعادة الحساب.'
+          : 'انتهى اشتراكك، يرجى التواصل مع الإدارة للتجديد.';
+    const waText = encodeURIComponent(
+      `مرحباً إدارة منصة سيلز فون، أرغب في تجديد اشتراك ورشتي (${myWorkshop.shopName}) والمتابعة معكم.`
+    );
+    return (
+      <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
+        <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
+          <Toaster position="top-center" richColors />
+          <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl p-8 text-center space-y-5">
+            <div className="w-20 h-20 rounded-full bg-rose-100 dark:bg-rose-950/50 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-10 h-10 text-rose-600 dark:text-rose-400" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-black text-foreground">{gateTitle}</h2>
+              <p className="text-sm text-muted-foreground font-semibold">{myWorkshop.shopName}</p>
+              <p className="text-sm text-muted-foreground leading-relaxed">{gateMessage}</p>
+            </div>
+            <a
+              href={`https://wa.me/${PLATFORM_SUPPORT_PHONE}?text=${waText}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-98"
+            >
+              <MessageCircle className="w-5 h-5" />
+              التواصل مع الإدارة عبر واتساب للتجديد
+            </a>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-3 rounded-2xl bg-muted text-foreground font-bold text-sm hover:bg-muted/70 transition-all"
+            >
+              تسجيل الخروج والعودة لصفحة الدخول
+            </button>
+          </div>
+        </div>
+      </AppSettingsProvider>
+    );
+  }
+
   // Logged-in Management Console with Top Navigation Bar
   // Extract tab content to reuse in split view
   const tabContent = (
@@ -526,14 +685,8 @@ export default function Home() {
           tickets={tickets}
           inventory={inventory}
           expenses={expenses}
-          onOpenAddModal={() => {
-            setTicketToEdit(null);
-            setIsAddEditModalOpen(true);
-          }}
-          onSelectTicket={(ticket) => {
-            setTicketToEdit(ticket);
-            setIsAddEditModalOpen(true);
-          }}
+          onOpenAddModal={openNewTicket}
+          onSelectTicket={openEditTicket}
           onSelectTicketForSplit={handleSelectTicketForSplit}
           onPrintReceipt={(ticket) => {
             setTicketToPrint(ticket);
@@ -558,16 +711,10 @@ export default function Home() {
       {activeTab === 'tickets' && (
         <TicketsTab
           tickets={tickets}
-          onOpenAddModal={() => {
-            setTicketToEdit(null);
-            setIsAddEditModalOpen(true);
-          }}
+          onOpenAddModal={openNewTicket}
           onUpdateStatus={handleUpdateStatus}
           onDeleteTicket={handleDeleteTicket}
-          onSelectTicket={(ticket) => {
-            setTicketToEdit(ticket);
-            setIsAddEditModalOpen(true);
-          }}
+          onSelectTicket={openEditTicket}
           onSelectTicketForSplit={handleSelectTicketForSplit}
           onPrintReceipt={(ticket) => {
             setTicketToPrint(ticket);
@@ -642,14 +789,18 @@ export default function Home() {
       {activeTab === 'settings' && (
         <SettingsTab
           shopSettings={shopSettings}
-          onUpdateSettings={setShopSettings}
+          onUpdateSettings={handleUpdateSettings}
         />
+      )}
+
+      {activeTab === 'superadmin' && isSuperAdmin && (
+        <SuperAdminPanel workshops={workshops} onUpdateWorkshops={handleUpdateWorkshops} />
       )}
     </>
   );
 
   return (
-    <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
+    <AppSettingsProvider settings={shopSettings} onUpdateSettings={handleUpdateSettings}>
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
       <Toaster position="top-center" richColors />
 
@@ -664,7 +815,27 @@ export default function Home() {
         splitRatio={splitRatio}
         onSetSplitRatio={setSplitRatio}
         onCloseSplit={() => setSplitView(false)}
+        isSuperAdmin={isSuperAdmin}
       />
+
+      {isGuest && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900">
+          <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
+            <Eye className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <p className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300 flex-1 min-w-[200px]">
+              أنت تتصفح النظام في وضع الزائر (للقراءة فقط) — أنشئ حساباً لورشتك للبدء في تسجيل بياناتك
+            </p>
+            <button
+              type="button"
+              onClick={goCreateAccountFromGuest}
+              className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              إنشاء حساب لورشتك
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex flex-col lg:flex-row min-h-0">
         {splitView && !isMobile ? (
@@ -770,6 +941,41 @@ export default function Home() {
         ticket={ticketForWhatsApp}
         shopSettings={shopSettings}
       />
+
+      {/* Guest read-only warning modal */}
+      {guestWarnOpen && (
+        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl p-7 text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center mx-auto">
+              <Lock className="w-8 h-8 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-black text-xl text-foreground">وضع الزائر — للقراءة فقط</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                لا يمكنك إضافة أو تعديل أو حذف أي بيانات (تذاكر، مخزون، موردين، إعدادات) أثناء تصفحك كزائر.
+                أنشئ حساباً جديداً لورشتك لتفعيل الصلاحيات الكاملة والبدء في تسجيل بياناتك الحقيقية.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={goCreateAccountFromGuest}
+                className="w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground px-6 py-3.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all active:scale-98"
+              >
+                <UserPlus className="w-5 h-5" />
+                إنشاء حساب جديد لورشتك
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuestWarnOpen(false)}
+                className="w-full py-3 rounded-2xl bg-muted text-foreground font-bold text-sm hover:bg-muted/70 transition-all"
+              >
+                متابعة التصفح كزائر
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
     </AppSettingsProvider>
   );

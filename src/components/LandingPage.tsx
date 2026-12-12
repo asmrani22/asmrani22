@@ -1,14 +1,15 @@
 import React from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
-import { Wrench, Smartphone, ShieldCheck, Zap, BarChart3, MessageSquare, ArrowLeft, CheckCircle2, Phone, MapPin, Lock, UserPlus } from 'lucide-react';
+import { Wrench, Smartphone, ShieldCheck, Zap, BarChart3, MessageSquare, ArrowLeft, CheckCircle2, Phone, MapPin, Lock, UserPlus, Eye } from 'lucide-react';
 
 interface LandingPageProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
   onOpenTracking: () => void;
+  onGuestMode?: () => void;
 }
 
-export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTracking }: LandingPageProps) {
+export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTracking, onGuestMode }: LandingPageProps) {
   const { currencySymbol } = useAppSettings();
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
@@ -89,6 +90,20 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
                   ابدأ مجاناً لورشَتِك
                 </button>
               </div>
+              {onGuestMode && (
+                <div className="flex flex-col items-center lg:items-start gap-2 pt-1">
+                  <button
+                    onClick={onGuestMode}
+                    className="w-full sm:w-auto flex items-center justify-center gap-3 bg-emerald-600 text-white px-8 py-4 rounded-2xl font-bold text-base shadow-xl shadow-emerald-600/30 hover:bg-emerald-700 transition-all active:scale-95"
+                  >
+                    <Eye className="w-5 h-5" />
+                    تجربة النظام كزائر (معاينة حية)
+                  </button>
+                  <p className="text-xs text-muted-foreground font-medium">
+                    تصفح لوحة التحكم بكامل صفحاتها والبيانات التجريبية فوراً — دون إنشاء حساب.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-5">

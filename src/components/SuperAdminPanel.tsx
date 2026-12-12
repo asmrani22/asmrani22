@@ -1,0 +1,341 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import {
+  ShieldCheck,
+  Building2,
+  Hourglass,
+  CheckCircle2,
+  AlertTriangle,
+  Search,
+  Ban,
+  PlayCircle,
+  CalendarClock,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { getCountry } from '@/lib/countries';
+import {
+  SUBSCRIPTION_PLANS,
+  SubscriptionPlan,
+  WorkshopAccount,
+  addDaysISO,
+  isSubscriptionExpired,
+} from '@/lib/platform';
+
+interface SuperAdminPanelProps {
+  workshops: WorkshopAccount[];
+  onUpdateWorkshops: (next: WorkshopAccount[]) => void;
+}
+
+function formatDate(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
+function remainingDays(iso: string | null): number | null {
+  if (!iso) return null;
+  const diff = Math.ceil((new Date(iso).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return diff;
+}
+
+export default function SuperAdminPanel({ workshops, onUpdateWorkshops }: SuperAdminPanelProps) {
+  const [search, setSearch] = useState('');
+
+  const stats = useMemo(() => {
+    const pending = workshops.filter((w) => w.status === 'pending').length;
+    const active = workshops.filter((w) => w.status === 'active' && !isSubscriptionExpired(w)).length;
+    const expired = workshops.filter((w) => w.status === 'active' && isSubscriptionExpired(w)).length;
+    const suspended = workshops.filter((w) => w.status === 'suspended').length;
+    return { total: workshops.length, pending, active, expired, suspended };
+  }, [workshops]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const sorted = [...workshops].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    if (!q) return sorted;
+    return sorted.filter(
+      (w) =>
+        w.shopName.toLowerCase().includes(q) ||
+        w.ownerName.toLowerCase().includes(q) ||
+        w.email.toLowerCase().includes(q) ||
+        (w.phone || '').includes(q)
+    );
+  }, [workshops, search]);
+
+  const patchWorkshop = (id: string, patch: Partial<WorkshopAccount>) => {
+    onUpdateWorkshops(workshops.map((w) => (w.id === id ? { ...w, ...patch } : w)));
+  };
+
+  const handleApprove = (w: WorkshopAccount) => {
+    const needsTrial = !w.subscriptionEndsAt || isSubscriptionExpired(w);
+    patchWorkshop(w.id, {
+      status: 'active',
+      subscriptionEndsAt: needsTrial ? addDaysISO(7) : w.subscriptionEndsAt,
+      planLabel: needsTrial ? 'تجريبي 7 أيام' : w.planLabel,
+    });
+    toast.success(`تمت الموافقة على ورشة «${w.shopName}» وتفعيل حسابها بنجاح`);
+  };
+
+  const handleToggleSuspend = (w: WorkshopAccount) => {
+    if (w.status === 'suspended') {
+      patchWorkshop(w.id, { status: 'active' });
+      toast.success(`تمت إعادة تفعيل حساب «${w.shopName}»`);
+    } else {
+      patchWorkshop(w.id, { status: 'suspended' });
+      toast.success(`تم إيقاف حساب «${w.shopName}»`);
+    }
+  };
+
+  const handleSetPlan = (w: WorkshopAccount, plan: SubscriptionPlan) => {
+    if (plan.days === null) {
+      patchWorkshop(w.id, { subscriptionEndsAt: null, planLabel: plan.labelAr });
+      toast.success(`تم جعل اشتراك «${w.shopName}» مفتوحاً دون انتهاء`);
+      return;
+    }
+    const currentEnd = w.subscriptionEndsAt ? new Date(w.subscriptionEndsAt) : null;
+    const base = currentEnd && currentEnd.getTime() > Date.now() ? currentEnd : new Date();
+    patchWorkshop(w.id, { subscriptionEndsAt: addDaysISO(plan.days, base), planLabel: plan.labelAr });
+    toast.success(`تم تمديد اشتراك «${w.shopName}» لمدة: ${plan.labelAr}`);
+  };
+
+  const statusBadge = (w: WorkshopAccount) => {
+    if (w.status === 'pending') {
+      return (
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 whitespace-nowrap">
+          قيد المراجعة
+        </span>
+      );
+    }
+    if (w.status === 'suspended') {
+      return (
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 whitespace-nowrap">
+          موقوف / محظور
+        </span>
+      );
+    }
+    if (isSubscriptionExpired(w)) {
+      return (
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 whitespace-nowrap">
+          منتهي الاشتراك
+        </span>
+      );
+    }
+    return (
+      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 whitespace-nowrap">
+        نشط
+      </span>
+    );
+  };
+
+  const subscriptionCell = (w: WorkshopAccount) => {
+    if (!w.subscriptionEndsAt) {
+      return <span className="font-bold text-emerald-600">مفتوح ∞</span>;
+    }
+    const days = remainingDays(w.subscriptionEndsAt);
+    return (
+      <div className="space-y-0.5">
+        <div className="font-bold text-foreground font-mono text-xs">{formatDate(w.subscriptionEndsAt)}</div>
+        <div className={`text-[11px] font-bold ${days !== null && days < 0 ? 'text-rose-600' : days !== null && days <= 7 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+          {w.planLabel}
+          {days !== null ? (days < 0 ? ` (منتهٍ منذ ${Math.abs(days)} يوم)` : ` (متبقي ${days} يوم)`) : ''}
+        </div>
+      </div>
+    );
+  };
+
+  const actionsFor = (w: WorkshopAccount) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {w.status === 'pending' && (
+        <button
+          type="button"
+          onClick={() => handleApprove(w)}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition-all"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          موافقة وتفعيل
+        </button>
+      )}
+      {w.status !== 'pending' && w.status !== 'suspended' && (
+        <button
+          type="button"
+          onClick={() => handleToggleSuspend(w)}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 text-[11px] font-bold hover:bg-rose-100 transition-all"
+        >
+          <Ban className="w-3.5 h-3.5" />
+          إيقاف / حظر
+        </button>
+      )}
+      {w.status === 'suspended' && (
+        <button
+          type="button"
+          onClick={() => handleToggleSuspend(w)}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition-all"
+        >
+          <PlayCircle className="w-3.5 h-3.5" />
+          تفعيل الحساب
+        </button>
+      )}
+      <select
+        value=""
+        onChange={(e) => {
+          const plan = SUBSCRIPTION_PLANS.find((p) => p.id === e.target.value);
+          if (plan) handleSetPlan(w, plan);
+        }}
+        className="px-2 py-1.5 rounded-lg bg-muted border border-border text-[11px] font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+        title="تحديد أو تمديد مدة الاشتراك"
+      >
+        <option value="" disabled>
+          تمديد الاشتراك…
+        </option>
+        {SUBSCRIPTION_PLANS.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.labelAr}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const statCards = [
+    { label: 'إجمالي الورش المسجلة', value: stats.total, icon: Building2, color: 'text-primary bg-primary/10' },
+    { label: 'قيد المراجعة', value: stats.pending, icon: Hourglass, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40' },
+    { label: 'اشتراكات نشطة', value: stats.active, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' },
+    { label: 'منتهية / موقوفة', value: stats.expired + stats.suspended, icon: AlertTriangle, color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/40' },
+  ];
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Header */}
+      <div className="bg-gradient-to-l from-rose-600/10 via-primary/5 to-card rounded-3xl p-6 border border-border/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-14 h-14 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-lg shadow-rose-600/25 shrink-0">
+            <ShieldCheck className="w-7 h-7" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-2xl font-black tracking-tight text-foreground flex flex-wrap items-center gap-2">
+              لوحة تحكم المدير العام
+              <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-black tracking-wide" dir="ltr">
+                SUPER ADMIN
+              </span>
+            </h2>
+            <p className="text-muted-foreground text-sm font-medium mt-0.5">
+              صفحة سرية خاصة بإدارة المنصة: الموافقة على الورش، إيقاف الحسابات، والتحكم في مدد الاشتراك.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {statCards.map((card) => (
+          <div key={card.label} className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center gap-3">
+            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${card.color}`}>
+              <card.icon className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-muted-foreground truncate">{card.label}</p>
+              <h3 className="text-2xl font-black text-foreground font-mono">{card.value}</h3>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Search */}
+      <div className="bg-card rounded-2xl p-4 border border-border shadow-xs">
+        <div className="relative max-w-md">
+          <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="ابحث باسم الورشة، المالك، البريد الإلكتروني أو رقم الهاتف…"
+            className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1">
+          <CalendarClock className="w-3.5 h-3.5" />
+          تمديد الاشتراك يُحسب من تاريخ الانتهاء الحالي إذا كان ما زال سارياً، وإلا من اليوم. خيار «مفتوح» يلغي تاريخ الانتهاء نهائياً.
+        </p>
+      </div>
+
+      {/* Workshops table (desktop) + cards (mobile) */}
+      <div className="bg-card rounded-3xl border border-border shadow-xs overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-14 text-muted-foreground px-4 text-center">
+            <Building2 className="w-10 h-10 text-muted-foreground/40" />
+            <p className="font-bold text-base">لا توجد ورش مسجلة مطابقة لبحثك</p>
+            <p className="text-xs">ستظهر هنا جميع الورش فور تسجيلها في المنصة بانتظار المراجعة.</p>
+          </div>
+        ) : (
+          <>
+            <div className="md:hidden divide-y divide-border">
+              {filtered.map((w) => (
+                <div key={w.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-extrabold text-foreground text-sm truncate">{w.shopName}</div>
+                    {statusBadge(w)}
+                  </div>
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <p>المالك: <span className="font-bold text-foreground">{w.ownerName}</span></p>
+                    <p dir="ltr" className="text-left font-mono">{w.email}</p>
+                    <p>
+                      {getCountry(w.countryId).nameAr} ·{' '}
+                      {w.phone ? <span dir="ltr" className="font-mono">{w.phone}</span> : 'بدون هاتف'} · تسجيل: {formatDate(w.createdAt)}
+                    </p>
+                  </div>
+                  <div className="text-xs">{subscriptionCell(w)}</div>
+                  {actionsFor(w)}
+                </div>
+              ))}
+            </div>
+
+            <div className="overflow-x-auto hidden md:block">
+              <table className="w-full text-right text-sm min-w-[900px]">
+                <thead className="bg-muted/50 text-muted-foreground text-xs border-b border-border">
+                  <tr>
+                    <th className="px-5 py-3.5 font-bold">الورشة / المالك</th>
+                    <th className="px-5 py-3.5 font-bold">البريد الإلكتروني</th>
+                    <th className="px-5 py-3.5 font-bold">الدولة والهاتف</th>
+                    <th className="px-5 py-3.5 font-bold">تاريخ التسجيل</th>
+                    <th className="px-5 py-3.5 font-bold">حالة الحساب</th>
+                    <th className="px-5 py-3.5 font-bold">انتهاء الاشتراك</th>
+                    <th className="px-5 py-3.5 font-bold">تحكم المدير العام</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filtered.map((w) => (
+                    <tr key={w.id} className="hover:bg-muted/30 transition-colors align-top">
+                      <td className="px-5 py-4">
+                        <div className="font-bold text-foreground">{w.shopName}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">{w.ownerName}</div>
+                      </td>
+                      <td className="px-5 py-4">
+                        <span dir="ltr" className="font-mono text-xs text-muted-foreground">{w.email}</span>
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="font-semibold text-foreground text-xs">{getCountry(w.countryId).nameAr}</div>
+                        <div dir="ltr" className="text-left font-mono text-xs text-muted-foreground mt-0.5">
+                          {w.phone || '—'}
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 font-mono text-xs text-muted-foreground whitespace-nowrap">{formatDate(w.createdAt)}</td>
+                      <td className="px-5 py-4">{statusBadge(w)}</td>
+                      <td className="px-5 py-4">{subscriptionCell(w)}</td>
+                      <td className="px-5 py-4">{actionsFor(w)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -17,6 +17,7 @@ import {
   Columns2,
   Palette,
   Languages,
+  ShieldCheck,
 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
 import { useAppSettings } from '@/lib/AppSettingsContext';
@@ -33,6 +34,7 @@ interface TopNavbarProps {
   splitRatio: '50-50' | '60-40';
   onSetSplitRatio: (ratio: '50-50' | '60-40') => void;
   onCloseSplit: () => void;
+  isSuperAdmin?: boolean;
 }
 
 const navItems = [
@@ -57,10 +59,15 @@ export default function TopNavbar({
   splitRatio,
   onSetSplitRatio,
   onCloseSplit,
+  isSuperAdmin = false,
 }: TopNavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const { settings, updateSettings, language, setLanguage, t } = useAppSettings();
+
+  const visibleNavItems = isSuperAdmin
+    ? [...navItems, { id: 'superadmin', icon: ShieldCheck }]
+    : navItems;
 
   const currentPreset = getThemePreset(settings.themePreset);
   const isDark = currentPreset.dark;
@@ -110,7 +117,7 @@ export default function TopNavbar({
 
         {/* Middle: nav links (desktop) + mobile menu button */}
         <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center overflow-x-auto">
-          {navItems.map(renderNavItem)}
+          {visibleNavItems.map(renderNavItem)}
         </nav>
         <button
           onClick={() => setMobileMenuOpen((o) => !o)}
@@ -263,7 +270,7 @@ export default function TopNavbar({
       {/* Mobile dropdown menu */}
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-border bg-card p-4 space-y-1.5">
-          {navItems.map(renderNavItem)}
+          {visibleNavItems.map(renderNavItem)}
         </div>
       )}
     </header>
