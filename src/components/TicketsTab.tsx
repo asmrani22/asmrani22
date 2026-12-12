@@ -36,6 +36,9 @@ interface TicketsTabProps {
   onPrintSticker: (ticket: RepairItem) => void;
   onSendWhatsApp: (ticket: RepairItem) => void;
   onOpenTracking: (ticketNumber: string) => void;
+  statusFilter?: string;
+  onStatusFilterChange?: (status: string) => void;
+  ticketClickSelectsOnly?: boolean;
 }
 
 const allStatuses: RepairStatus[] = [
@@ -58,10 +61,15 @@ export default function TicketsTab({
   onPrintSticker,
   onSendWhatsApp,
   onOpenTracking,
+  statusFilter: controlledStatusFilter,
+  onStatusFilterChange,
+  ticketClickSelectsOnly,
 }: TicketsTabProps) {
   const { currencySymbol, t } = useAppSettings();
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('الكل');
+  const [internalStatusFilter, setInternalStatusFilter] = useState<string>('الكل');
+  const statusFilter = controlledStatusFilter ?? internalStatusFilter;
+  const setStatusFilter = onStatusFilterChange ?? setInternalStatusFilter;
   const [brandFilter, setBrandFilter] = useState<string>('الكل');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activePhotoPreview, setActivePhotoPreview] = useState<string[] | null>(null);
@@ -77,7 +85,10 @@ export default function TicketsTab({
       ticket.faultDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (ticket.imei && ticket.imei.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    const matchesStatus = statusFilter === 'الكل' || ticket.status === statusFilter;
+    const activeStatuses: RepairStatus[] = ['قيد الفحص', 'جاري الإصلاح', 'بانتظار قطعة غيار'];
+    const matchesStatus =
+      statusFilter === 'الكل' ||
+      (statusFilter === 'قيد الإصلاح' ? activeStatuses.includes(ticket.status) : ticket.status === statusFilter);
     const matchesBrand = brandFilter === 'الكل' || ticket.deviceBrand === brandFilter;
 
     return matchesSearch && matchesStatus && matchesBrand;
@@ -149,6 +160,7 @@ export default function TicketsTab({
               className="w-full px-3 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             >
               <option value="الكل">{t('tickets.allStatuses')}</option>
+              <option value="قيد الإصلاح">{t('tickets.activeRepair')}</option>
               {allStatuses.map(status => (
                 <option key={status} value={status}>{status}</option>
               ))}
@@ -170,9 +182,119 @@ export default function TicketsTab({
         </div>
       </div>
 
-      {/* Table */}
+      {/* Table / Mobile Cards */}
       <div className="bg-card rounded-3xl border border-border shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile ticket cards (touch-friendly) */}
+        <div className="md:hidden divide-y divide-border">
+          {filteredTickets.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground">
+              <Wrench className="w-10 h-10 text-muted-foreground/40" />
+              <p className="font-bold text-base">{t('tickets.noMatch')}</p>
+            </div>
+          ) : (
+            filteredTickets.map((ticket) => {
+              const rem = ticket.remainingAmount !== undefined ? ticket.remainingAmount : Math.max(0, ticket.expectedCost - (ticket.depositAmount || 0));
+              return (
+                <div key={ticket.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => {
+                        if (onSelectTicketForSplit) onSelectTicketForSplit(ticket);
+                        if (!ticketClickSelectsOnly) onOpenTracking(ticket.ticketNumber);
+                      }}
+                      className="font-extrabold text-primary font-mono text-base"
+                    >
+                      {ticket.ticketNumber}
+                    </button>
+                    {getStatusBadge(ticket.status)}
+                  </div>
+                  <div className="font-bold text-foreground text-sm">
+                    {ticket.customerName}
+                    <a href={`tel:${ticket.customerPhone}`} className="text-xs text-muted-foreground font-mono ms-2" dir="ltr">
+                      {ticket.customerPhone}
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-sm text-foreground">
+                    <Smartphone className="w-4 h-4 text-primary shrink-0" />
+                    {ticket.deviceBrand} {ticket.deviceModel}
+                  </div>
+                  <p className="text-xs text-muted-foreground">العطل: {ticket.faultDescription}</p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
+                    <span className="font-bold text-foreground">الإجمالي: {ticket.expectedCost} {currencySymbol}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400">المدفوع: {ticket.depositAmount || 0} {currencySymbol}</span>
+                    {rem > 0 ? (
+                      <span className="text-amber-600 dark:text-amber-400 font-bold">المتبقي: {rem} {currencySymbol}</span>
+                    ) : (
+                      <span className="text-emerald-600 font-bold">مدفوع بالكامل ✓</span>
+                    )}
+                    {ticket.photos && ticket.photos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActivePhotoPreview(ticket.photos!)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 font-bold"
+                      >
+                        <Camera className="w-3 h-3" />
+                        {ticket.photos.length} صور
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    value={ticket.status}
+                    onChange={(e) => onUpdateStatus(ticket.id, e.target.value as RepairStatus)}
+                    className="w-full text-xs bg-muted border border-border rounded-lg px-2 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    {allStatuses.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <button
+                      onClick={() => onPrintSticker(ticket)}
+                      title="طباعة ملصق الجهاز"
+                      className="p-2.5 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 transition-all"
+                    >
+                      <Tag className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onSendWhatsApp(ticket)}
+                      title="واتساب"
+                      className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-all"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onPrintReceipt(ticket)}
+                      title="إيصال"
+                      className="p-2.5 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-all"
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onSelectTicket(ticket)}
+                      title="تعديل"
+                      className="p-2.5 rounded-xl bg-muted text-foreground hover:bg-muted/80 transition-all"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (confirm(`هل أنت متأكد من حذف التذكرة ${ticket.ticketNumber}؟`)) {
+                          onDeleteTicket(ticket.id);
+                        }
+                      }}
+                      title="حذف"
+                      className="p-2.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all ms-auto"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="overflow-x-auto hidden md:block">
           <table className="w-full text-right text-sm">
             <thead className="bg-muted/50 text-muted-foreground uppercase text-xs border-b border-border">
               <tr>
@@ -203,7 +325,7 @@ export default function TicketsTab({
                         <button
                           onClick={() => {
                             if (onSelectTicketForSplit) onSelectTicketForSplit(ticket);
-                            onOpenTracking(ticket.ticketNumber);
+                            if (!ticketClickSelectsOnly) onOpenTracking(ticket.ticketNumber);
                           }}
                           className="font-extrabold text-primary hover:underline font-mono text-left block text-base"
                         >

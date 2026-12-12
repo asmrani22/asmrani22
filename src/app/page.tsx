@@ -11,7 +11,8 @@ import AuthModal from '@/components/AuthModal';
 import TopNavbar from '@/components/TopNavbar';
 import { AppSettingsProvider } from '@/lib/AppSettingsContext';
 import { applyThemeVars } from '@/lib/theme';
-import { getCountry } from '@/lib/countries';
+import { X } from 'lucide-react';
+import { getCountry, normalizePhoneForWhatsApp } from '@/lib/countries';
 import SplitDetailsPane from '@/components/SplitDetailsPane';
 import DashboardTab from '@/components/DashboardTab';
 import TicketsTab from '@/components/TicketsTab';
@@ -174,9 +175,34 @@ export default function Home() {
   const [splitView, setSplitView] = useState(false);
   const [splitRatio, setSplitRatio] = useState<'50-50' | '60-40'>('60-40');
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<string>('الكل');
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+
+  // Track small screens: split view becomes a full-screen modal instead of side panes
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   const handleSelectTicketForSplit = (ticket: RepairItem) => {
     setSelectedTicketId(ticket.id);
+    if (isMobile) setMobileDetailsOpen(true);
+  };
+
+  // Auto-open WhatsApp when a ticket becomes ready for pickup
+  const openReadyWhatsApp = (ticket: RepairItem) => {
+    const phone = normalizePhoneForWhatsApp(ticket.customerPhone, shopSettings.countryId);
+    const remaining =
+      ticket.remainingAmount !== undefined
+        ? ticket.remainingAmount
+        : Math.max(0, ticket.expectedCost - (ticket.depositAmount || 0));
+    const currency = getCountry(shopSettings.countryId).currencySymbolAr;
+    const message = `مرحباً ${ticket.customerName}، نود إعلامك بأن هاتفك ${ticket.deviceBrand} ${ticket.deviceModel} رقم التذكرة #${ticket.ticketNumber} قد أصبح جاهزاً للاستلام في ${shopSettings.shopName}. المبلغ المتبقي: ${remaining} ${currency}.`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
   const nextTicketNumber = React.useMemo(() => {
@@ -196,6 +222,9 @@ export default function Home() {
     const remaining = Math.max(0, expected - deposit);
 
     if (ticketData.id) {
+      const prevTicket = tickets.find((t) => t.id === ticketData.id);
+      const becameReadyOnSave =
+        !!prevTicket && ticketData.status === 'جاهز للتسليم' && prevTicket.status !== 'جاهز للتسليم';
       setTickets(prev => prev.map(t => {
         if (t.id === ticketData.id) {
           const isDeliveredNow = ticketData.status === 'تم التسليم' && t.status !== 'تم التسليم';
@@ -216,6 +245,14 @@ export default function Home() {
         return t;
       }));
       toast.success('تم تحديث بيانات التذكرة بنجاح');
+      if (becameReadyOnSave && prevTicket) {
+        openReadyWhatsApp({
+          ...prevTicket,
+          ...ticketData,
+          depositAmount: deposit,
+          remainingAmount: remaining,
+        } as RepairItem);
+      }
     } else {
       const expiry = ticketData.warrantyPeriod && ticketData.warrantyPeriod !== 'بدون ضمان'
         ? calculateWarrantyExpiry(new Date(), ticketData.warrantyPeriod)
@@ -252,6 +289,8 @@ export default function Home() {
   };
 
   const handleUpdateStatus = (ticketId: string, newStatus: RepairStatus) => {
+    const target = tickets.find((t) => t.id === ticketId);
+    const becameReady = !!target && newStatus === 'جاهز للتسليم' && target.status !== 'جاهز للتسليم';
     setTickets(prev => prev.map(t => {
       if (t.id === ticketId) {
         const isDeliveredNow = newStatus === 'تم التسليم' && t.status !== 'تم التسليم';
@@ -270,6 +309,9 @@ export default function Home() {
       return t;
     }));
     toast.success(`تم تحديث حالة التذكرة إلى: ${newStatus}`);
+    if (becameReady && target) {
+      openReadyWhatsApp({ ...target, status: newStatus });
+    }
   };
 
   const handleDeleteTicket = (ticketId: string) => {
@@ -466,6 +508,10 @@ export default function Home() {
             setIsWhatsAppModalOpen(true);
           }}
           onChangeTab={setActiveTab}
+          onGoToTickets={(status) => {
+            setTicketStatusFilter(status);
+            setActiveTab('tickets');
+          }}
         />
       )}
 
@@ -499,6 +545,9 @@ export default function Home() {
             setTrackingInitialQuery(ticketNum);
             setActiveTab('tracking');
           }}
+          statusFilter={ticketStatusFilter}
+          onStatusFilterChange={setTicketStatusFilter}
+          ticketClickSelectsOnly={splitView || isMobile}
         />
       )}
 
@@ -578,7 +627,7 @@ export default function Home() {
       />
 
       <div className="flex-1 flex flex-col lg:flex-row min-h-0">
-        {splitView ? (
+        {splitView && !isMobile ? (
           <>
             {/* Right pane: main tab content (60% or 50%) */}
             <div className={`min-w-0 flex flex-col ${splitRatio === '60-40' ? 'w-full lg:w-[60%]' : 'w-full lg:w-1/2'}`}>
@@ -614,6 +663,41 @@ export default function Home() {
           </main>
         )}
       </div>
+
+      {/* Mobile ticket details modal (replaces split pane on small screens) */}
+      {mobileDetailsOpen && (
+        <div className="fixed inset-0 z-[70] bg-background overflow-y-auto lg:hidden animate-in fade-in">
+          <div className="sticky top-0 z-10 bg-card border-b border-border px-4 py-3 flex items-center justify-between">
+            <span className="font-extrabold text-foreground">تفاصيل التذكرة</span>
+            <button
+              onClick={() => setMobileDetailsOpen(false)}
+              className="w-9 h-9 rounded-xl bg-muted flex items-center justify-center text-foreground"
+              aria-label="إغلاق"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="p-4">
+            <SplitDetailsPane
+              tickets={tickets}
+              selectedTicketId={selectedTicketId}
+              onSelectTicket={setSelectedTicketId}
+              onUpdateStatus={handleUpdateStatus}
+              onSendWhatsApp={(ticket) => {
+                setMobileDetailsOpen(false);
+                setTicketForWhatsApp(ticket);
+                setIsWhatsAppModalOpen(true);
+              }}
+              onPrintReceipt={(ticket) => {
+                setMobileDetailsOpen(false);
+                setTicketToPrint(ticket);
+                setIsPrintModalOpen(true);
+              }}
+              technicians={technicians}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       <AddEditTicketModal

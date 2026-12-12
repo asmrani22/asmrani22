@@ -93,15 +93,15 @@ export default function TopNavbar({
 
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 flex items-center gap-2 sm:gap-4">
         {/* Right: brand (شعار واسم الورشة) */}
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
             <Wrench className="w-5 h-5" />
           </div>
           <div className="overflow-hidden">
-            <h1 className="font-bold text-lg leading-tight text-foreground">{shopSettings.shopName}</h1>
-            <p className="text-xs text-muted-foreground flex items-center gap-1">
+            <h1 className="font-bold text-base sm:text-lg leading-tight text-foreground truncate max-w-[130px] sm:max-w-none">{shopSettings.shopName}</h1>
+            <p className="text-xs text-muted-foreground hidden sm:flex items-center gap-1">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               {t('topbar.systemActive')}
             </p>
@@ -121,17 +121,17 @@ export default function TopNavbar({
         </button>
 
         {/* Left: actions (theme, colors, language, split view, logout) */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             onClick={toggleTheme}
             title={isDark ? t('topbar.themeLight') : t('topbar.themeDark')}
-            className="w-9 h-9 rounded-xl bg-muted text-foreground hover:bg-muted/80 flex items-center justify-center transition-all"
+            className="w-9 h-9 rounded-xl bg-muted text-foreground hover:bg-muted/80 hidden sm:flex items-center justify-center transition-all"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
           {/* Theme & colors shortcut */}
-          <div className="relative">
+          <div className="relative hidden sm:block">
             <button
               onClick={() => setThemeMenuOpen((o) => !o)}
               title={t('topbar.theme')}
@@ -214,7 +214,7 @@ export default function TopNavbar({
             }`}
           >
             <Columns2 className="w-4 h-4" />
-            <span>{t('topbar.splitView')}</span>
+            <span className="hidden sm:inline">{t('topbar.splitView')}</span>
           </button>
           <button
             onClick={onLogout}

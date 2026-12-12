@@ -27,6 +27,7 @@ interface DashboardTabProps {
   onPrintSticker?: (ticket: RepairItem) => void;
   onSendWhatsApp: (ticket: RepairItem) => void;
   onChangeTab: (tab: string) => void;
+  onGoToTickets?: (statusFilter: string) => void;
 }
 
 export default function DashboardTab({
@@ -40,6 +41,7 @@ export default function DashboardTab({
   onPrintSticker,
   onSendWhatsApp,
   onChangeTab,
+  onGoToTickets,
 }: DashboardTabProps) {
   const { currencySymbol, t } = useAppSettings();
   // Calculations
@@ -110,7 +112,7 @@ export default function DashboardTab({
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* 1. Under repair */}
-        <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
+        <div onClick={() => onGoToTickets?.('قيد الإصلاح')} role="button" tabIndex={0} className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer active:scale-[0.98] hover:border-amber-300 dark:hover:border-amber-800">
           <div className="space-y-1">
             <p className="text-sm font-bold text-muted-foreground">{t('dashboard.underRepair')}</p>
             <h3 className="text-3xl font-black text-foreground font-mono">{underRepairCount}</h3>
@@ -122,7 +124,7 @@ export default function DashboardTab({
         </div>
 
         {/* 2. Ready for pickup */}
-        <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
+        <div onClick={() => onGoToTickets?.('جاهز للتسليم')} role="button" tabIndex={0} className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer active:scale-[0.98] hover:border-emerald-300 dark:hover:border-emerald-800">
           <div className="space-y-1">
             <p className="text-sm font-bold text-muted-foreground">{t('dashboard.ready')}</p>
             <h3 className="text-3xl font-black text-foreground font-mono">{readyCount}</h3>
@@ -134,7 +136,7 @@ export default function DashboardTab({
         </div>
 
         {/* 3. Delivered today */}
-        <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
+        <div onClick={() => onGoToTickets?.('تم التسليم')} role="button" tabIndex={0} className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer active:scale-[0.98] hover:border-blue-300 dark:hover:border-blue-800">
           <div className="space-y-1">
             <p className="text-sm font-bold text-muted-foreground">{t('dashboard.deliveredToday')}</p>
             <h3 className="text-3xl font-black text-foreground font-mono">{deliveredTodayCount}</h3>
@@ -146,7 +148,7 @@ export default function DashboardTab({
         </div>
 
         {/* 4. Net Profit & Revenue */}
-        <div className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between">
+        <div onClick={() => onChangeTab('reports')} role="button" tabIndex={0} className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center justify-between hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer active:scale-[0.98] hover:border-emerald-300 dark:hover:border-emerald-800">
           <div className="space-y-1">
             <p className="text-sm font-bold text-muted-foreground">{t('dashboard.netProfit')}</p>
             <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
@@ -228,7 +230,81 @@ export default function DashboardTab({
           </button>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile recent ticket cards */}
+        <div className="md:hidden divide-y divide-border">
+          {recentTickets.length === 0 ? (
+            <p className="text-center py-8 text-muted-foreground text-sm">{t('dashboard.noTickets')}</p>
+          ) : (
+            recentTickets.map((ticket) => {
+              const rem = ticket.remainingAmount !== undefined ? ticket.remainingAmount : Math.max(0, ticket.expectedCost - (ticket.depositAmount || 0));
+              return (
+                <div key={ticket.id} className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => onSelectTicketForSplit?.(ticket)}
+                      className="font-black text-primary font-mono"
+                    >
+                      {ticket.ticketNumber}
+                    </button>
+                    {getStatusBadge(ticket.status)}
+                  </div>
+                  <div className="font-bold text-foreground text-sm">
+                    {ticket.customerName}
+                    <span dir="ltr" className="text-xs text-muted-foreground font-mono ms-2">{ticket.customerPhone}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <Smartphone className="w-4 h-4 text-primary shrink-0" />
+                    {ticket.deviceBrand} {ticket.deviceModel}
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="font-bold text-foreground">{ticket.expectedCost} {currencySymbol}</span>
+                    {rem > 0 ? (
+                      <span className="text-amber-600 font-semibold">{t('dashboard.remaining')}: {rem} {currencySymbol}</span>
+                    ) : (
+                      <span className="text-emerald-600 font-semibold">{t('dashboard.fullyPaid')}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    {onPrintSticker && (
+                      <button
+                        onClick={() => onPrintSticker(ticket)}
+                        title="طباعة ملصق"
+                        className="p-2.5 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 flex items-center justify-center transition-all"
+                      >
+                        <Tag className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => onSendWhatsApp(ticket)}
+                      title="واتساب"
+                      className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 flex items-center justify-center transition-all"
+                    >
+                      <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                        <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.758.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => onPrintReceipt(ticket)}
+                      title="طباعة إيصال"
+                      className="p-2.5 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/80 flex items-center justify-center transition-all"
+                    >
+                      <PrinterIcon className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onSelectTicket(ticket)}
+                      title="تعديل التفاصيل"
+                      className="p-2.5 rounded-xl bg-muted text-foreground hover:bg-muted/80 flex items-center justify-center transition-all"
+                    >
+                      <EditIcon className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="overflow-x-auto hidden md:block">
           <table className="w-full text-right text-sm">
             <thead className="bg-muted/50 text-muted-foreground uppercase text-xs">
               <tr>
