@@ -255,6 +255,9 @@ export default function AddEditTicketModal({
                   dir="ltr"
                 />
               </div>
+              <p className="text-[11px] text-muted-foreground mt-1.5 leading-relaxed">
+                للأرقام المحلية اكتب الرقم مباشرة، وللأرقام الدولية ابدأ بـ (+) مع مفتاح الدولة
+              </p>
             </div>
 
             <div>

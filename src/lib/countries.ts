@@ -27,24 +27,38 @@ export function getCountry(countryId?: string | null): CountryInfo {
 }
 
 /**
- * Normalizes a local phone number into an international format suitable for wa.me links.
- * - Strips all non-digit characters.
- * - Handles "00" prefix.
- * - If the number already starts with the country code, it is kept as-is.
- * - If it starts with "0" (local format like 09xxxxxxxx in Sudan or 010xxxxxxx in Egypt),
- *   the leading zero is removed and the country code is prepended automatically.
+ * Normalizes a phone number into international digits-only format for wa.me links.
+ * Rules are applied in order:
+ * 1) Starts with '+': user entered a country code manually -> drop '+' only, use as-is.
+ * 2) Starts with '00': international prefix -> drop '00', use the rest as-is.
+ * 3) Length >= 11 and starts with a known country code (incl. the shop's) -> use as-is.
+ * 4) Starts with a single '0' (local): drop the '0', prepend the shop's country code.
+ * 5) Local without leading '0': prepend the shop's country code.
  */
 export function normalizePhoneForWhatsApp(phone: string, countryId?: string | null): string {
-  const country = getCountry(countryId);
-  const code = country.phoneCode;
-  let digits = phone.replace(/[^0-9]/g, '');
+  const code = getCountry(countryId).phoneCode;
 
-  if (digits.startsWith('00')) {
-    digits = digits.slice(2);
+  // Step 1 (cleaning): remove spaces and dashes, then detect a leading '+'.
+  const cleaned = (phone || '').trim().replace(/[\s-]/g, '');
+  const hasPlus = cleaned.startsWith('+');
+  const digits = cleaned.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+
+  // Rule 1: '+966...' / '+249...' -> already international, drop '+' only.
+  if (hasPlus) return digits;
+
+  // Rule 2: '00966...' -> drop '00' only, use the rest as-is.
+  if (digits.startsWith('00')) return digits.slice(2);
+
+  // Rule 3: 11+ digits already starting with a country code -> use as-is (no duplication).
+  if (digits.length >= 11 && COUNTRIES.some((c) => digits.startsWith(c.phoneCode) && digits.length > c.phoneCode.length)) {
+    return digits;
   }
-  if (digits.startsWith(code)) return digits;
-  if (digits.startsWith('0')) {
-    digits = digits.slice(1);
-  }
+  if (digits.length >= 11 && digits.startsWith(code)) return digits;
+
+  // Rule 4: single leading '0' (e.g. 010..., 091...) -> drop it, add shop country code.
+  if (digits.startsWith('0')) return code + digits.slice(1);
+
+  // Rule 5: local without leading '0' -> prepend shop country code.
   return code + digits;
 }
