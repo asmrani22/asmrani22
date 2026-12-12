@@ -23,7 +23,7 @@ export default function WhatsAppModal({
 
   useEffect(() => {
     if (!ticket) return;
-    const trackingUrl = typeof window !== 'undefined' ? `${window.location.origin}?track=${ticket.ticketNumber}` : `?track=${ticket.ticketNumber}`;
+    const trackingUrl = typeof window !== 'undefined' ? `${window.location.origin}/track?track=${ticket.ticketNumber}` : `/track?track=${ticket.ticketNumber}`;
     const deposit = ticket.depositAmount || 0;
     const remaining = ticket.remainingAmount !== undefined ? ticket.remainingAmount : Math.max(0, ticket.expectedCost - deposit);
 

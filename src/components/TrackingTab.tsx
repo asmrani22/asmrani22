@@ -66,10 +66,11 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
       {/* Search Bar */}
       <div className="bg-card rounded-3xl p-4 border border-border shadow-lg flex gap-3">
         <div className="relative flex-1">
-          <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+          <label className="block text-xs font-bold text-muted-foreground mb-1.5">{t('tracking.codeLabel')}</label>
+          <Search className="absolute right-4 top-11 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <input
             type="text"
-            placeholder="أدخل رقم التذكرة أو رقم الجوال..."
+            placeholder={t('tracking.placeholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
@@ -78,9 +79,9 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
         </div>
         <button
           onClick={() => handleSearch()}
-          className="bg-primary text-primary-foreground px-8 py-3 rounded-2xl font-bold text-sm shadow-md shadow-primary/25 hover:opacity-95 transition-all active:scale-95"
+          className="bg-primary text-primary-foreground px-8 py-3 rounded-2xl font-bold text-sm shadow-md shadow-primary/25 hover:opacity-95 transition-all active:scale-95 self-end whitespace-nowrap"
         >
-          استعلام
+          {t('tracking.searchBtn')}
         </button>
       </div>
 

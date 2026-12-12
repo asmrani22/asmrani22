@@ -21,9 +21,12 @@ import {
   KeyRound, 
   ShieldCheck,
   Eye,
-  X
+  X,
+  Send,
+  Link2
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { normalizePhoneForWhatsApp } from '@/lib/countries';
 
 interface TicketsTabProps {
   tickets: RepairItem[];
@@ -65,7 +68,7 @@ export default function TicketsTab({
   onStatusFilterChange,
   ticketClickSelectsOnly,
 }: TicketsTabProps) {
-  const { currencySymbol, t } = useAppSettings();
+  const { currencySymbol, t, settings, language } = useAppSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [internalStatusFilter, setInternalStatusFilter] = useState<string>('الكل');
   const statusFilter = controlledStatusFilter ?? internalStatusFilter;
@@ -94,12 +97,24 @@ export default function TicketsTab({
     return matchesSearch && matchesStatus && matchesBrand;
   });
 
+  const getTrackingUrl = (ticketNumber: string) =>
+    `${window.location.origin}/track?track=${ticketNumber}`;
+
   const handleCopyTrackingLink = (ticketNumber: string, id: string) => {
-    const url = `${window.location.origin}?track=${ticketNumber}`;
+    const url = getTrackingUrl(ticketNumber);
     navigator.clipboard.writeText(url);
     setCopiedId(id);
     toast.success(`تم نسخ رابط التتبع للتذكرة ${ticketNumber}`);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleSendTrackingWhatsApp = (ticket: RepairItem) => {
+    const trackingUrl = getTrackingUrl(ticket.ticketNumber);
+    const message = language === 'en'
+      ? `Hello ${ticket.customerName} 👋\nYou can track the repair status of your device (${ticket.deviceBrand} ${ticket.deviceModel}) directly via this link:\n${trackingUrl}\nTracking code / Ticket number: ${ticket.ticketNumber}\nThank you for trusting ${settings.shopName} 🛠️`
+      : `مرحباً ${ticket.customerName} 👋\nيمكنك تتبع حالة صيانة جهازك (${ticket.deviceBrand} ${ticket.deviceModel}) مباشرة عبر رابط التتبع:\n${trackingUrl}\nكود المتابعة / رقم التذكرة: ${ticket.ticketNumber}\nشكراً لثقتكم بـ ${settings.shopName} 🛠️`;
+    const phone = normalizePhoneForWhatsApp(ticket.customerPhone, settings.countryId);
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
   const getStatusBadge = (status: RepairStatus) => {
@@ -238,6 +253,24 @@ export default function TicketsTab({
                       </button>
                     )}
                   </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyTrackingLink(ticket.ticketNumber, ticket.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20 transition-all"
+                    >
+                      {copiedId === ticket.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Link2 className="w-3.5 h-3.5" />}
+                      {copiedId === ticket.id ? 'تم النسخ' : 'نسخ رابط التتبع'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendTrackingWhatsApp(ticket)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      إرسال رابط التتبع واتساب
+                    </button>
+                  </div>
                   <select
                     value={ticket.status}
                     onChange={(e) => onUpdateStatus(ticket.id, e.target.value as RepairStatus)}
@@ -347,6 +380,14 @@ export default function TicketsTab({
                               <span>نسخ رابط التتبع</span>
                             </>
                           )}
+                        </button>
+                        <button
+                          onClick={() => handleSendTrackingWhatsApp(ticket)}
+                          className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 flex items-center gap-1 mt-1 font-semibold"
+                          title="إرسال رابط التتبع عبر واتساب"
+                        >
+                          <Send className="w-3 h-3" />
+                          <span>إرسال رابط التتبع واتساب</span>
                         </button>
                       </td>
 

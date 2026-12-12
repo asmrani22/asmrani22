@@ -126,8 +126,11 @@ export default function Home() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const trackVal = params.get('track');
+      const pageVal = params.get('page');
       if (trackVal) {
         setTrackingInitialQuery(trackVal);
+        setActiveTab('tracking');
+      } else if (pageVal === 'track') {
         setActiveTab('tracking');
       }
     }
