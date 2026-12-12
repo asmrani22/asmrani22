@@ -4,10 +4,9 @@ import { toast } from 'sonner';
 import { COUNTRIES } from '@/lib/countries';
 import {
   AUTH_KEY,
-  SUPER_ADMIN_EMAIL,
-  SUPER_ADMIN_PASSWORD,
   ensureLegacyWorkshop,
   findWorkshopByEmail,
+  loadSuperAdminProfile,
   registerWorkshop,
 } from '@/lib/platform';
 
@@ -81,10 +80,11 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
       return;
     }
 
-    // Login: super admin first.
-    if (emailNorm === SUPER_ADMIN_EMAIL) {
-      if (password === SUPER_ADMIN_PASSWORD) {
-        finishLogin({ name: 'المدير العام', email: SUPER_ADMIN_EMAIL, shopName: 'منصة سيلز فون', role: 'superadmin' });
+    // Login: super admin first (always uses the stored, possibly updated, profile).
+    const superAdmin = loadSuperAdminProfile();
+    if (emailNorm === superAdmin.email) {
+      if (password === superAdmin.password) {
+        finishLogin({ name: superAdmin.name, email: superAdmin.email, shopName: 'منصة سيلز فون', role: 'superadmin' });
       } else {
         setNotice('بيانات الدخول غير صحيحة. تأكد من البريد الإلكتروني وكلمة المرور.');
       }

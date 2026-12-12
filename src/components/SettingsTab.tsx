@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShopSettings } from '@/types/repair';
-import { Settings, Save, Database, ShieldCheck, CheckCircle, Globe, Palette, Languages, MapPin } from 'lucide-react';
+import { Settings, Save, Database, ShieldCheck, CheckCircle, Globe, Palette, Languages, MapPin, Lock, Eye, EyeOff } from 'lucide-react';
+import { toast } from 'sonner';
 import { COUNTRIES } from '@/lib/countries';
 import { THEME_PRESETS } from '@/lib/theme';
 import { useAppSettings } from '@/lib/AppSettingsContext';
@@ -8,12 +9,46 @@ import { useAppSettings } from '@/lib/AppSettingsContext';
 interface SettingsTabProps {
   shopSettings: ShopSettings;
   onUpdateSettings: (newSettings: ShopSettings) => void;
+  /** Workshop owners only: changes the password of their own workshop account. */
+  onChangePassword?: (currentPassword: string, newPassword: string) => { ok: boolean; error?: string };
 }
 
-export default function SettingsTab({ shopSettings, onUpdateSettings }: SettingsTabProps) {
+export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePassword }: SettingsTabProps) {
   const [formData, setFormData] = useState<ShopSettings>(shopSettings);
   const [saved, setSaved] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+
   const { t, language } = useAppSettings();
+
+  const handleChangePassword = () => {
+    if (!onChangePassword) return;
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error(language === 'en' ? 'Please fill in all password fields' : 'يرجى ملء جميع حقول تغيير كلمة المرور');
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error(language === 'en' ? 'New password must be at least 6 characters' : 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error(language === 'en' ? 'Password confirmation does not match' : 'تأكيد كلمة المرور الجديدة غير مطابق لها');
+      return;
+    }
+    const result = onChangePassword(currentPassword, newPassword);
+    if (!result.ok) {
+      toast.error(result.error || (language === 'en' ? 'Could not change password' : 'تعذّر تغيير كلمة المرور'));
+      return;
+    }
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    toast.success(language === 'en' ? 'Workshop password changed successfully' : 'تم تغيير كلمة مرور الورشة بنجاح');
+  };
 
   const patchSettings = (patch: Partial<ShopSettings>) => {
     const next = { ...formData, ...patch };
@@ -147,6 +182,62 @@ export default function SettingsTab({ shopSettings, onUpdateSettings }: Settings
           </button>
         </div>
       </form>
+
+      {/* Workshop account password (workshop owners only) */}
+      {onChangePassword && (
+        <div className="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5">
+          <div>
+            <h3 className="font-bold text-lg text-foreground flex items-center gap-2">
+              <Lock className="w-5 h-5 text-primary" />
+              {t('settings.security')}
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">{t('settings.changePasswordHint')}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {([
+              { label: t('settings.currentPassword'), value: currentPassword, setter: setCurrentPassword, show: showCurrent, setShow: setShowCurrent },
+              { label: t('settings.newPassword'), value: newPassword, setter: setNewPassword, show: showNew, setShow: setShowNew },
+              { label: t('settings.confirmPassword'), value: confirmPassword, setter: setConfirmPassword, show: showConfirm, setShow: setShowConfirm },
+            ]).map((field) => (
+              <div key={field.label}>
+                <label className="block text-xs font-medium text-muted-foreground mb-1.5">{field.label}</label>
+                <div className="relative">
+                  <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <input
+                    type={field.show ? 'text' : 'password'}
+                    value={field.value}
+                    onChange={(e) => field.setter(e.target.value)}
+                    placeholder="••••••••"
+                    dir="ltr"
+                    autoComplete="off"
+                    className="w-full pl-11 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono text-left"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => field.setShow(!field.show)}
+                    title={field.show ? (language === 'en' ? 'Hide password' : 'إخفاء كلمة المرور') : (language === 'en' ? 'Show password' : 'إظهار كلمة المرور')}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-muted-foreground hover:text-foreground transition-all"
+                  >
+                    {field.show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleChangePassword}
+              className="flex items-center gap-2 bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-bold text-sm hover:opacity-90 transition-all shadow-sm"
+            >
+              <Lock className="w-4 h-4" />
+              {t('settings.changePassword')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Appearance: Language + Theme */}
       <div className="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-6">

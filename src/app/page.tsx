@@ -11,12 +11,15 @@ import AuthModal, { PlatformUser } from '@/components/AuthModal';
 import SuperAdminPanel from '@/components/SuperAdminPanel';
 import {
   AUTH_KEY,
-  PLATFORM_SUPPORT_PHONE,
+  SuperAdminProfile,
   WorkshopAccount,
   ensureLegacyWorkshop,
+  getPlatformSupportPhone,
   isSubscriptionExpired,
   isSuperAdminEmail,
+  loadSuperAdminProfile,
   loadWorkshops,
+  saveSuperAdminProfile,
   saveWorkshops,
 } from '@/lib/platform';
 import TopNavbar from '@/components/TopNavbar';
@@ -55,6 +58,7 @@ export default function Home() {
     typeof window !== 'undefined' ? loadWorkshops() : []
   );
   const [guestWarnOpen, setGuestWarnOpen] = useState(false);
+  const [superAdminProfile, setSuperAdminProfile] = useState<SuperAdminProfile>(() => loadSuperAdminProfile());
 
   const isGuest = currentUser?.role === 'guest';
   const isSuperAdmin = currentUser?.role === 'superadmin' || isSuperAdminEmail(currentUser?.email);
@@ -80,6 +84,43 @@ export default function Home() {
   const handleUpdateWorkshops = (next: WorkshopAccount[]) => {
     setWorkshops(next);
     saveWorkshops(next);
+  };
+
+  const handleSaveSuperAdminProfile = (profile: SuperAdminProfile) => {
+    const saved = saveSuperAdminProfile(profile);
+    setSuperAdminProfile(saved);
+    setCurrentUser((prev) => {
+      if (!prev || prev.role !== 'superadmin') return prev;
+      const next = { ...prev, name: saved.name, email: saved.email };
+      try {
+        localStorage.setItem(AUTH_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleChangeWorkshopPassword = (
+    currentPassword: string,
+    newPassword: string
+  ): { ok: boolean; error?: string } => {
+    if (!currentUser || currentUser.role !== 'workshop') {
+      return { ok: false, error: 'هذه الميزة متاحة فقط لأصحاب الورش المسجلين في المنصة' };
+    }
+    const account = workshops.find(
+      (w) =>
+        (currentUser.workshopId && w.id === currentUser.workshopId) ||
+        w.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+    );
+    if (!account) {
+      return { ok: false, error: 'لم يتم العثور على حساب الورشة الخاص بك' };
+    }
+    if (account.password && account.password !== currentPassword) {
+      return { ok: false, error: 'كلمة المرور الحالية غير صحيحة' };
+    }
+    handleUpdateWorkshops(workshops.map((w) => (w.id === account.id ? { ...w, password: newPassword } : w)));
+    return { ok: true };
   };
 
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -655,7 +696,7 @@ export default function Home() {
               <p className="text-sm text-muted-foreground leading-relaxed">{gateMessage}</p>
             </div>
             <a
-              href={`https://wa.me/${PLATFORM_SUPPORT_PHONE}?text=${waText}`}
+              href={`https://wa.me/${getPlatformSupportPhone()}?text=${waText}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-98"
@@ -790,11 +831,17 @@ export default function Home() {
         <SettingsTab
           shopSettings={shopSettings}
           onUpdateSettings={handleUpdateSettings}
+          onChangePassword={currentUser?.role === 'workshop' ? handleChangeWorkshopPassword : undefined}
         />
       )}
 
       {activeTab === 'superadmin' && isSuperAdmin && (
-        <SuperAdminPanel workshops={workshops} onUpdateWorkshops={handleUpdateWorkshops} />
+        <SuperAdminPanel
+          workshops={workshops}
+          onUpdateWorkshops={handleUpdateWorkshops}
+          superAdminProfile={superAdminProfile}
+          onSaveSuperAdminProfile={handleSaveSuperAdminProfile}
+        />
       )}
     </>
   );

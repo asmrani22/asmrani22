@@ -22,15 +22,75 @@ export interface WorkshopAccount {
 export const WORKSHOPS_KEY = 'mobile_repair_workshops_v2';
 export const AUTH_KEY = 'mobile_repair_auth_v2';
 
-// Platform super admin (secret account, only this login sees the Super Admin panel).
+// Platform super admin defaults (secret account, only this login sees the Super Admin panel).
+// The admin can change name/email/password/support phone from the Super Admin panel;
+// changes are persisted under SUPER_ADMIN_KEY and login always uses the stored profile.
 export const SUPER_ADMIN_EMAIL = 'superadmin@salesphone.local';
 export const SUPER_ADMIN_PASSWORD = 'SuperAdmin2026';
+export const SUPER_ADMIN_NAME = 'المدير العام';
 
-// Platform support WhatsApp used on the "subscription expired" screen.
+// Platform support WhatsApp used on the "subscription expired" screen (default value).
 export const PLATFORM_SUPPORT_PHONE = '966500000000';
 
+export const SUPER_ADMIN_KEY = 'mobile_repair_superadmin_v1';
+
+export interface SuperAdminProfile {
+  name: string;
+  email: string;
+  password: string;
+  supportPhone: string;
+}
+
+const DEFAULT_SUPER_ADMIN_PROFILE: SuperAdminProfile = {
+  name: SUPER_ADMIN_NAME,
+  email: SUPER_ADMIN_EMAIL,
+  password: SUPER_ADMIN_PASSWORD,
+  supportPhone: PLATFORM_SUPPORT_PHONE,
+};
+
+/** Loads the stored super admin profile (falls back to the defaults when unset/corrupt). */
+export function loadSuperAdminProfile(): SuperAdminProfile {
+  try {
+    const raw = localStorage.getItem(SUPER_ADMIN_KEY);
+    if (!raw) return { ...DEFAULT_SUPER_ADMIN_PROFILE };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.email !== 'string' || !parsed.email.trim() || typeof parsed.password !== 'string' || !parsed.password) {
+      return { ...DEFAULT_SUPER_ADMIN_PROFILE };
+    }
+    return {
+      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : DEFAULT_SUPER_ADMIN_PROFILE.name,
+      email: parsed.email.trim().toLowerCase(),
+      password: parsed.password,
+      supportPhone: typeof parsed.supportPhone === 'string' && parsed.supportPhone.trim() ? parsed.supportPhone : DEFAULT_SUPER_ADMIN_PROFILE.supportPhone,
+    };
+  } catch {
+    return { ...DEFAULT_SUPER_ADMIN_PROFILE };
+  }
+}
+
+export function saveSuperAdminProfile(profile: SuperAdminProfile): SuperAdminProfile {
+  const normalized: SuperAdminProfile = {
+    name: profile.name.trim() || DEFAULT_SUPER_ADMIN_PROFILE.name,
+    email: profile.email.trim().toLowerCase(),
+    password: profile.password,
+    supportPhone: profile.supportPhone.trim() || DEFAULT_SUPER_ADMIN_PROFILE.supportPhone,
+  };
+  try {
+    localStorage.setItem(SUPER_ADMIN_KEY, JSON.stringify(normalized));
+  } catch {
+    // storage unavailable - ignore
+  }
+  return normalized;
+}
+
+/** Digits-only support WhatsApp number shown to workshops (expired-subscription screen). */
+export function getPlatformSupportPhone(): string {
+  const digits = loadSuperAdminProfile().supportPhone.replace(/[^0-9]/g, '');
+  return digits || PLATFORM_SUPPORT_PHONE;
+}
+
 export function isSuperAdminEmail(email?: string | null): boolean {
-  return !!email && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+  return !!email && email.trim().toLowerCase() === loadSuperAdminProfile().email;
 }
 
 export interface SubscriptionPlan {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
   Building2,
@@ -11,12 +11,20 @@ import {
   Ban,
   PlayCircle,
   CalendarClock,
+  Save,
+  Eye,
+  EyeOff,
+  KeyRound,
+  User,
+  Mail,
+  MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getCountry } from '@/lib/countries';
 import {
   SUBSCRIPTION_PLANS,
   SubscriptionPlan,
+  SuperAdminProfile,
   WorkshopAccount,
   addDaysISO,
   isSubscriptionExpired,
@@ -25,6 +33,8 @@ import {
 interface SuperAdminPanelProps {
   workshops: WorkshopAccount[];
   onUpdateWorkshops: (next: WorkshopAccount[]) => void;
+  superAdminProfile: SuperAdminProfile;
+  onSaveSuperAdminProfile: (profile: SuperAdminProfile) => void;
 }
 
 function formatDate(iso: string | null): string {
@@ -44,8 +54,86 @@ function remainingDays(iso: string | null): number | null {
   return diff;
 }
 
-export default function SuperAdminPanel({ workshops, onUpdateWorkshops }: SuperAdminPanelProps) {
+export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdminProfile, onSaveSuperAdminProfile }: SuperAdminPanelProps) {
   const [search, setSearch] = useState('');
+
+  // Super admin profile & security form state
+  const [profileName, setProfileName] = useState(superAdminProfile.name);
+  const [profileEmail, setProfileEmail] = useState(superAdminProfile.email);
+  const [supportPhone, setSupportPhone] = useState(superAdminProfile.supportPhone);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  useEffect(() => {
+    setProfileName(superAdminProfile.name);
+    setProfileEmail(superAdminProfile.email);
+    setSupportPhone(superAdminProfile.supportPhone);
+  }, [superAdminProfile]);
+
+  const handleSaveProfile = () => {
+    const name = profileName.trim();
+    const email = profileEmail.trim().toLowerCase();
+    const phone = supportPhone.trim();
+    const phoneDigits = phone.replace(/[^0-9]/g, '');
+
+    if (!name) {
+      toast.error('يرجى إدخال الاسم المعروض للإدارة');
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      toast.error('يرجى إدخال بريد إلكتروني صحيح لتسجيل دخول المدير العام');
+      return;
+    }
+    if (phoneDigits.length < 9) {
+      toast.error('يرجى إدخال رقم واتساب الإدارة صحيح مع مفتاح الدولة (9 أرقام على الأقل)');
+      return;
+    }
+    if (email !== superAdminProfile.email && workshops.some((w) => w.email.trim().toLowerCase() === email)) {
+      toast.error('هذا البريد الإلكتروني مستخدم مسبقاً من قبل إحدى الورش المسجلة');
+      return;
+    }
+
+    const wantsPasswordChange = currentPassword.length > 0 || newPassword.length > 0 || confirmPassword.length > 0;
+    let nextPassword = superAdminProfile.password;
+    if (wantsPasswordChange) {
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        toast.error('يرجى ملء جميع حقول تغيير كلمة المرور (الحالية، الجديدة، والتأكيد)');
+        return;
+      }
+      if (currentPassword !== superAdminProfile.password) {
+        toast.error('كلمة المرور الحالية غير صحيحة');
+        return;
+      }
+      if (newPassword.length < 6) {
+        toast.error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        toast.error('تأكيد كلمة المرور الجديدة غير مطابق لها');
+        return;
+      }
+      if (newPassword === currentPassword) {
+        toast.error('كلمة المرور الجديدة يجب أن تختلف عن الحالية');
+        return;
+      }
+      nextPassword = newPassword;
+    }
+
+    onSaveSuperAdminProfile({
+      name,
+      email,
+      supportPhone: phone,
+      password: nextPassword,
+    });
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    toast.success('تم تحديث بيانات الإدارة وكلمة المرور بنجاح');
+  };
 
   const stats = useMemo(() => {
     const pending = workshops.filter((w) => w.status === 'pending').length;
@@ -244,6 +332,125 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops }: SuperA
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Super Admin Profile & Security */}
+      <div className="bg-card rounded-3xl border border-border shadow-xs p-6 space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-rose-600/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <KeyRound className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-black text-lg text-foreground flex flex-wrap items-center gap-2">
+              إعدادات حساب المدير العام
+              <span className="text-[11px] font-bold text-muted-foreground" dir="ltr">(Super Admin Profile &amp; Security)</span>
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+              عدّل بيانات دخول المدير العام ورقم واتساب الإدارة. تُحفظ التعديلات فوراً، وسيتم تسجيل الدخول القادم بالبريد وكلمة المرور الجديدين فقط.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground mb-1.5">الاسم المعروض للإدارة</label>
+            <div className="relative">
+              <User className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder="المدير العام"
+                className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground mb-1.5">البريد الإلكتروني لتسجيل دخول المدير العام</label>
+            <div className="relative">
+              <Mail className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="email"
+                value={profileEmail}
+                onChange={(e) => setProfileEmail(e.target.value)}
+                placeholder="superadmin@salesphone.local"
+                dir="ltr"
+                className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono text-left"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground mb-1.5">رقم واتساب الإدارة</label>
+            <div className="relative">
+              <MessageCircle className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="tel"
+                value={supportPhone}
+                onChange={(e) => setSupportPhone(e.target.value)}
+                placeholder="+966500000000"
+                dir="ltr"
+                className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono text-left"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">يظهر هذا الرقم للورش عند انتهاء اشتراكهم أو طلب المساعدة.</p>
+          </div>
+        </div>
+
+        {/* Change password subsection */}
+        <div className="border-t border-border pt-5 space-y-4">
+          <div>
+            <h4 className="font-bold text-sm text-foreground flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+              تغيير كلمة المرور
+            </h4>
+            <p className="text-[11px] text-muted-foreground mt-0.5">اترك الحقول فارغة إذا كنت لا تريد تغيير كلمة المرور الحالية.</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {([
+              { label: 'كلمة المرور الحالية', value: currentPassword, setter: setCurrentPassword, show: showCurrent, setShow: setShowCurrent },
+              { label: 'كلمة المرور الجديدة', value: newPassword, setter: setNewPassword, show: showNew, setShow: setShowNew },
+              { label: 'تأكيد كلمة المرور الجديدة', value: confirmPassword, setter: setConfirmPassword, show: showConfirm, setShow: setShowConfirm },
+            ]).map((field) => (
+              <div key={field.label}>
+                <label className="block text-xs font-bold text-muted-foreground mb-1.5">{field.label}</label>
+                <div className="relative">
+                  <KeyRound className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <input
+                    type={field.show ? 'text' : 'password'}
+                    value={field.value}
+                    onChange={(e) => field.setter(e.target.value)}
+                    placeholder="••••••••"
+                    dir="ltr"
+                    autoComplete="off"
+                    className="w-full pl-11 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono text-left"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => field.setShow(!field.show)}
+                    title={field.show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-muted-foreground hover:text-foreground transition-all"
+                  >
+                    {field.show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            onClick={handleSaveProfile}
+            className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white px-6 py-3 rounded-2xl font-bold text-sm shadow-lg shadow-rose-600/25 transition-all active:scale-98"
+          >
+            <Save className="w-4 h-4" />
+            حفظ بيانات الإدارة
+          </button>
+        </div>
       </div>
 
       {/* Search */}
