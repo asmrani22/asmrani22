@@ -18,6 +18,8 @@ import {
   User,
   Mail,
   MessageCircle,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getCountry } from '@/lib/countries';
@@ -37,6 +39,10 @@ interface SuperAdminPanelProps {
   onSaveSuperAdminProfile: (profile: SuperAdminProfile) => void | Promise<boolean>;
   /** Supabase mode: verifies the current password against Supabase Auth instead of local storage. */
   verifyCurrentPassword?: (password: string) => Promise<boolean>;
+  /** Executes a direct supabase.from('workshops').update(...) for one workshop. */
+  onWorkshopUpdate?: (id: string, patch: Partial<WorkshopAccount>) => Promise<boolean>;
+  /** Refetches the latest workshop accounts from Supabase. */
+  onRefreshWorkshops?: () => Promise<void>;
 }
 
 function formatDate(iso: string | null): string {
@@ -56,8 +62,10 @@ function remainingDays(iso: string | null): number | null {
   return diff;
 }
 
-export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdminProfile, onSaveSuperAdminProfile, verifyCurrentPassword }: SuperAdminPanelProps) {
+export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdminProfile, onSaveSuperAdminProfile, verifyCurrentPassword, onWorkshopUpdate, onRefreshWorkshops }: SuperAdminPanelProps) {
   const [search, setSearch] = useState('');
+  const [actingId, setActingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Super admin profile & security form state
   const [profileName, setProfileName] = useState(superAdminProfile.name);
@@ -172,36 +180,73 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
     onUpdateWorkshops(workshops.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   };
 
-  const handleApprove = (w: WorkshopAccount) => {
-    const needsTrial = !w.subscriptionEndsAt || isSubscriptionExpired(w);
-    patchWorkshop(w.id, {
-      status: 'active',
-      subscriptionEndsAt: needsTrial ? addDaysISO(7) : w.subscriptionEndsAt,
-      planLabel: needsTrial ? 'تجريبي 7 أيام' : w.planLabel,
-    });
-    toast.success(`تمت الموافقة على ورشة «${w.shopName}» وتفعيل حسابها بنجاح`);
+  /**
+   * Applies a workshop patch: in Supabase mode this executes
+   * supabase.from('workshops').update(...) via onWorkshopUpdate and the
+   * list updates immediately on success; locally it just patches state.
+   */
+  const applyWorkshopPatch = async (w: WorkshopAccount, patch: Partial<WorkshopAccount>, successMsg: string) => {
+    if (onWorkshopUpdate) {
+      setActingId(w.id);
+      try {
+        const ok = await onWorkshopUpdate(w.id, patch);
+        if (ok) toast.success(successMsg);
+      } finally {
+        setActingId(null);
+      }
+      return;
+    }
+    patchWorkshop(w.id, patch);
+    toast.success(successMsg);
   };
 
-  const handleToggleSuspend = (w: WorkshopAccount) => {
+  const handleApprove = async (w: WorkshopAccount) => {
+    const needsTrial = !w.subscriptionEndsAt || isSubscriptionExpired(w);
+    await applyWorkshopPatch(
+      w,
+      {
+        status: 'active',
+        subscriptionEndsAt: needsTrial ? addDaysISO(7) : w.subscriptionEndsAt,
+        planLabel: needsTrial ? 'تجريبي 7 أيام' : w.planLabel,
+      },
+      `تمت الموافقة على ورشة «${w.shopName}» وتفعيل حسابها بنجاح`
+    );
+  };
+
+  const handleToggleSuspend = async (w: WorkshopAccount) => {
     if (w.status === 'suspended') {
-      patchWorkshop(w.id, { status: 'active' });
-      toast.success(`تمت إعادة تفعيل حساب «${w.shopName}»`);
+      await applyWorkshopPatch(w, { status: 'active' }, `تمت إعادة تفعيل حساب «${w.shopName}»`);
     } else {
-      patchWorkshop(w.id, { status: 'suspended' });
-      toast.success(`تم إيقاف حساب «${w.shopName}»`);
+      await applyWorkshopPatch(w, { status: 'suspended' }, `تم إيقاف حساب «${w.shopName}»`);
     }
   };
 
-  const handleSetPlan = (w: WorkshopAccount, plan: SubscriptionPlan) => {
+  const handleSetPlan = async (w: WorkshopAccount, plan: SubscriptionPlan) => {
     if (plan.days === null) {
-      patchWorkshop(w.id, { subscriptionEndsAt: null, planLabel: plan.labelAr });
-      toast.success(`تم جعل اشتراك «${w.shopName}» مفتوحاً دون انتهاء`);
+      await applyWorkshopPatch(
+        w,
+        { subscriptionEndsAt: null, planLabel: plan.labelAr },
+        `تم جعل اشتراك «${w.shopName}» مفتوحاً دون انتهاء`
+      );
       return;
     }
     const currentEnd = w.subscriptionEndsAt ? new Date(w.subscriptionEndsAt) : null;
     const base = currentEnd && currentEnd.getTime() > Date.now() ? currentEnd : new Date();
-    patchWorkshop(w.id, { subscriptionEndsAt: addDaysISO(plan.days, base), planLabel: plan.labelAr });
-    toast.success(`تم تمديد اشتراك «${w.shopName}» لمدة: ${plan.labelAr}`);
+    await applyWorkshopPatch(
+      w,
+      { subscriptionEndsAt: addDaysISO(plan.days, base), planLabel: plan.labelAr },
+      `تم تمديد اشتراك «${w.shopName}» لمدة: ${plan.labelAr}`
+    );
+  };
+
+  const handleRefresh = async () => {
+    if (!onRefreshWorkshops || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefreshWorkshops();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const statusBadge = (w: WorkshopAccount) => {
@@ -254,40 +299,44 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
       {w.status === 'pending' && (
         <button
           type="button"
-          onClick={() => handleApprove(w)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition-all"
+          onClick={() => void handleApprove(w)}
+          disabled={actingId === w.id}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition-all disabled:opacity-60 disabled:pointer-events-none"
         >
-          <CheckCircle2 className="w-3.5 h-3.5" />
+          {actingId === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
           موافقة وتفعيل
         </button>
       )}
       {w.status !== 'pending' && w.status !== 'suspended' && (
         <button
           type="button"
-          onClick={() => handleToggleSuspend(w)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 text-[11px] font-bold hover:bg-rose-100 transition-all"
+          onClick={() => void handleToggleSuspend(w)}
+          disabled={actingId === w.id}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 text-[11px] font-bold hover:bg-rose-100 transition-all disabled:opacity-60 disabled:pointer-events-none"
         >
-          <Ban className="w-3.5 h-3.5" />
+          {actingId === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
           إيقاف / حظر
         </button>
       )}
       {w.status === 'suspended' && (
         <button
           type="button"
-          onClick={() => handleToggleSuspend(w)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition-all"
+          onClick={() => void handleToggleSuspend(w)}
+          disabled={actingId === w.id}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition-all disabled:opacity-60 disabled:pointer-events-none"
         >
-          <PlayCircle className="w-3.5 h-3.5" />
+          {actingId === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PlayCircle className="w-3.5 h-3.5" />}
           تفعيل الحساب
         </button>
       )}
       <select
         value=""
+        disabled={actingId === w.id}
         onChange={(e) => {
           const plan = SUBSCRIPTION_PLANS.find((p) => p.id === e.target.value);
-          if (plan) handleSetPlan(w, plan);
+          if (plan) void handleSetPlan(w, plan);
         }}
-        className="px-2 py-1.5 rounded-lg bg-muted border border-border text-[11px] font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+        className="px-2 py-1.5 rounded-lg bg-muted border border-border text-[11px] font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
         title="تحديد أو تمديد مدة الاشتراك"
       >
         <option value="" disabled>
@@ -329,6 +378,16 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
             </p>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void handleRefresh()}
+          disabled={refreshing}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-card border border-border text-xs font-bold text-foreground hover:bg-muted transition-all shadow-xs active:scale-95 disabled:opacity-60 disabled:pointer-events-none shrink-0"
+          title="جلب أحدث الحسابات المسجلة من قاعدة البيانات"
+        >
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'جارٍ التحديث…' : 'تحديث القائمة'}
+        </button>
       </div>
 
       {/* Stats */}

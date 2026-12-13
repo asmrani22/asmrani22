@@ -95,9 +95,16 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
         }
         const pending = { ownerName: managerName, shopName, email: emailNorm, phone, countryId };
         savePendingRegistration(data.user ? { ...pending, userId: data.user.id } : pending);
-        if (data.user && data.session) {
+        // Immediately upsert the workshop row (status=pending, role=workshop)
+        // so it shows up in the Super Admin panel right away — with or
+        // without an active session (email-confirmation flows included).
+        // The saved pending registration above is only a fallback that
+        // completes the same upsert on first login if this attempt failed.
+        if (data.user) {
           const created = await createWorkshopForUser({ ...pending, userId: data.user.id });
           if (created) clearPendingRegistration();
+        }
+        if (data.session) {
           await supabase.auth.signOut();
         }
         setPendingCreated(true);

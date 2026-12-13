@@ -200,7 +200,7 @@ export async function fetchAllWorkshops(): Promise<WorkshopProfile[]> {
 export async function createWorkshopForUser(
   data: PendingWorkshopRegistration & { userId: string }
 ): Promise<WorkshopProfile | null> {
-  const row = await insertRow('workshops', {
+  const payload: Row = {
     user_id: data.userId,
     owner_name: data.ownerName.trim(),
     shop_name: data.shopName.trim(),
@@ -213,8 +213,33 @@ export async function createWorkshopForUser(
     status: 'pending',
     subscription_end: addDaysISO(7),
     plan_label: 'تجريبي 7 أيام',
-  });
+  };
+  // Upsert semantics keyed by user_id: insert a fresh pending row, and if
+  // one already exists for this auth user, update it instead of duplicating.
+  let row = await insertRow('workshops', payload);
+  if (!row) row = await upsertRow('workshops', payload, 'user_id');
   return row ? rowToWorkshopProfile(row) : null;
+}
+
+/** Applies a partial workshop patch directly via supabase.from('workshops').update(...). */
+export async function patchWorkshopRow(id: string, patch: Partial<WorkshopAccount>): Promise<boolean> {
+  const payload: Row = {};
+  if (patch.ownerName !== undefined) payload.owner_name = patch.ownerName;
+  if (patch.shopName !== undefined) payload.shop_name = patch.shopName;
+  if (patch.email !== undefined) payload.email = patch.email;
+  if (patch.phone !== undefined) {
+    payload.phone = patch.phone;
+    payload.whatsapp = (patch.phone || '').replace(/[^0-9]/g, '');
+  }
+  if (patch.countryId !== undefined) {
+    payload.country = patch.countryId;
+    payload.currency = getCountry(patch.countryId).currencyCode;
+  }
+  if (patch.status !== undefined) payload.status = patch.status;
+  if (patch.subscriptionEndsAt !== undefined) payload.subscription_end = patch.subscriptionEndsAt;
+  if (patch.planLabel !== undefined) payload.plan_label = patch.planLabel;
+  const row = await updateRowById('workshops', id, payload);
+  return !!row;
 }
 
 export async function updateWorkshopById(id: string, account: WorkshopAccount): Promise<boolean> {

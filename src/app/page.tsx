@@ -41,6 +41,7 @@ import {
   insertSupplier,
   insertTechnician,
   insertTicket,
+  patchWorkshopRow,
   resolveWorkshopForUser,
   rowToShopSettings,
   savePlatformSupportPhone,
@@ -225,6 +226,57 @@ export default function Home() {
       return;
     }
     saveWorkshops(next);
+  };
+
+  /**
+   * Direct Supabase update for a single workshop (used by Super Admin panel
+   * buttons): executes supabase.from('workshops').update(...) immediately,
+   * updates the on-screen list right away, and rolls back by refetching
+   * from Supabase if the write fails.
+   */
+  const handleWorkshopPatch = async (id: string, patch: Partial<WorkshopAccount>): Promise<boolean> => {
+    const target = workshops.find((w) => w.id === id);
+    if (!target) return false;
+    const updated: WorkshopAccount = { ...target, ...patch };
+    setWorkshops((prev) => prev.map((w) => (w.id === id ? updated : w)));
+    if (sbProfile && id === sbProfile.id) {
+      setSbProfile((prev) => (prev ? { ...prev, ...patch } : prev));
+    }
+    if (isSupabaseMode && isSuperAdmin) {
+      const ok = await patchWorkshopRow(id, patch);
+      if (!ok) {
+        toast.error(`تعذّر حفظ التغيير للورشة «${target.shopName}» في قاعدة البيانات — تمت إعادة جلب القائمة الحقيقية`);
+        const rows = await fetchAllWorkshops();
+        if (rows.length > 0) setWorkshops(rows);
+        return false;
+      }
+      return true;
+    }
+    saveWorkshops(workshops.map((w) => (w.id === id ? updated : w)));
+    return true;
+  };
+
+  /** Refresh button: refetches the latest workshop accounts from Supabase. */
+  const handleRefreshWorkshops = async (): Promise<void> => {
+    if (isSupabaseMode && isSuperAdmin) {
+      const rows = await fetchAllWorkshops();
+      setWorkshops(rows);
+      if (sbProfile) {
+        const me = rows.find((r) => r.id === sbProfile.id);
+        if (me) {
+          setSbProfile(me);
+          setSuperAdminProfile({
+            name: me.ownerName,
+            email: me.email,
+            password: '',
+            supportPhone: me.whatsapp || me.phone || DEFAULT_SUPPORT_PHONE,
+          });
+        }
+      }
+      toast.success(`تم تحديث قائمة الورش من قاعدة البيانات (${rows.length} حساب)`);
+      return;
+    }
+    setWorkshops(loadWorkshops());
   };
 
   const handleSaveSuperAdminProfile = async (profile: SuperAdminProfile): Promise<boolean> => {
@@ -1218,6 +1270,8 @@ export default function Home() {
           superAdminProfile={superAdminProfile}
           onSaveSuperAdminProfile={handleSaveSuperAdminProfile}
           verifyCurrentPassword={isSupabaseMode ? handleVerifySuperAdminPassword : undefined}
+          onWorkshopUpdate={handleWorkshopPatch}
+          onRefreshWorkshops={handleRefreshWorkshops}
         />
       )}
     </>

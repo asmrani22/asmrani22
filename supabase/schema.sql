@@ -157,6 +157,13 @@ create policy workshops_insert_own on public.workshops
   for insert to authenticated
   with check (user_id = auth.uid());
 
+-- السماح بإنشاء صف الورشة فور signUp حتى قبل تأكيد البريد (بدون جلسة):
+-- الصفوف المدرجة بلا جلسة يجب أن تكون طلبات pending من ورش جديدة فقط.
+drop policy if exists workshops_insert_pending_anon on public.workshops;
+create policy workshops_insert_pending_anon on public.workshops
+  for insert to anon
+  with check (role = 'workshop' and status = 'pending' and user_id is not null);
+
 drop policy if exists workshops_update on public.workshops;
 create policy workshops_update on public.workshops
   for update to authenticated
