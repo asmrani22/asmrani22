@@ -184,8 +184,8 @@ export function playNotificationSound(): void {
     const ctx = sharedAudioContext;
     if (!ctx || ctx.state !== 'running') return;
     const notes: Array<{ freq: number; start: number; duration: number }> = [
-      { freq: 784, start: 0, duration: 0.16 },
-      { freq: 1046.5, start: 0.13, duration: 0.24 },
+      { freq: 880, start: 0, duration: 0.2 },
+      { freq: 1318.5, start: 0.17, duration: 0.32 },
     ];
     notes.forEach(({ freq, start, duration }) => {
       const osc = ctx.createOscillator();
@@ -194,7 +194,7 @@ export function playNotificationSound(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, at);
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.24, at + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -203,6 +203,77 @@ export function playNotificationSound(): void {
     });
   } catch {
     // audio unavailable - ignore
+  }
+}
+
+export const OPEN_NOTIFICATION_MESSAGE = 'workshop-manager-open-notification';
+
+function minimalNotification(
+  targetKind: string,
+  targetId: string,
+  itemId?: string
+): GlobalNotificationItem | null {
+  if ((targetKind !== 'posts' && targetKind !== 'reviews') || !targetId) return null;
+  const now = new Date().toISOString();
+  return {
+    id: itemId || `sw-${targetKind}-${targetId}`,
+    kind: targetKind === 'posts' ? 'post' : 'review',
+    targetKind,
+    targetId,
+    workshopId: null,
+    shopName: 'ورشة',
+    authorName: '',
+    title: 'إشعار جديد',
+    body: '',
+    createdAt: now,
+    createdAtMs: Date.now(),
+    isUnread: true,
+  };
+}
+
+async function showSystemNotification(
+  title: string,
+  body: string,
+  tag: string,
+  data: Record<string, unknown>,
+  onFallbackClick?: () => void
+): Promise<void> {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const options: NotificationOptions & { vibrate: number[] } = {
+      body,
+      icon: NOTIFICATION_ICON,
+      badge: NOTIFICATION_ICON,
+      tag,
+      dir: 'rtl',
+      lang: 'ar',
+      silent: false,
+      vibrate: [200, 100, 200],
+      data,
+    };
+    if ('serviceWorker' in navigator) {
+      try {
+        const shown = await Promise.race([
+          navigator.serviceWorker.ready
+            .then((reg) => reg.showNotification(title, options))
+            .then(() => true)
+            .catch(() => false),
+          new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3000)),
+        ]);
+        if (shown) return;
+      } catch {
+        // fall through to the page-level Notification fallback
+      }
+    }
+    const fallbackNotification = new Notification(title, options);
+    if (onFallbackClick) {
+      fallbackNotification.onclick = () => {
+        fallbackNotification.close();
+        onFallbackClick();
+      };
+    }
+  } catch {
+    // system notifications unavailable - ignore
   }
 }
 
@@ -270,6 +341,52 @@ export function useGlobalNotifications({
   }, []);
 
   useEffect(() => {
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; itemId?: string; targetKind?: string; targetId?: string }
+        | undefined;
+      if (!data || data.type !== OPEN_NOTIFICATION_MESSAGE) return;
+      const targetKind = data.targetKind || '';
+      const targetId = data.targetId || '';
+      const existing = data.itemId
+        ? itemsRef.current.find((item) => item.id === data.itemId)
+        : undefined;
+      const item = existing || minimalNotification(targetKind, targetId, data.itemId);
+      if (!item) return;
+      markAllRead();
+      onNavigateRef.current(item);
+    };
+    window.addEventListener('message', handleServiceWorkerMessage);
+    return () => window.removeEventListener('message', handleServiceWorkerMessage);
+  }, [markAllRead]);
+
+  useEffect(() => {
+    if (!userKey) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawTarget = params.get('communityTarget');
+      if (!rawTarget) return;
+      const separatorIndex = rawTarget.indexOf(':');
+      if (separatorIndex <= 0) return;
+      const targetKind = rawTarget.slice(0, separatorIndex);
+      const targetId = rawTarget.slice(separatorIndex + 1);
+      const item = minimalNotification(targetKind, targetId);
+      if (!item) return;
+      params.delete('communityTarget');
+      const queryString = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${queryString ? `?${queryString}` : ''}${window.location.hash}`
+      );
+      markAllRead();
+      onNavigateRef.current(item);
+    } catch {
+      // deep link unavailable - ignore
+    }
+  }, [userKey, markAllRead]);
+
+  useEffect(() => {
     if (!userKey) return;
     let cancelled = false;
     void (async () => {
@@ -280,25 +397,22 @@ export function useGlobalNotifications({
   }, [userKey]);
 
   const showBrowserNotification = useCallback((item: GlobalNotificationItem) => {
-    try {
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const browserNotification = new Notification(item.title, {
-        body: item.body,
-        icon: NOTIFICATION_ICON,
-        badge: NOTIFICATION_ICON,
-        tag: item.id,
-        dir: 'rtl',
-        lang: 'ar',
-      });
-      browserNotification.onclick = () => {
+    void showSystemNotification(
+      item.title,
+      item.body,
+      item.id,
+      {
+        type: OPEN_NOTIFICATION_MESSAGE,
+        itemId: item.id,
+        targetKind: item.targetKind,
+        targetId: item.targetId,
+      },
+      () => {
         window.focus();
-        browserNotification.close();
         markAllRead();
         onNavigateRef.current(item);
-      };
-    } catch {
-      // browser notifications unavailable - ignore
-    }
+      }
+    );
   }, [markAllRead]);
 
   const announceNewItem = useCallback((item: GlobalNotificationItem) => {
@@ -422,16 +536,12 @@ export function useGlobalNotifications({
       setAlertsEnabled(true);
       try { localStorage.setItem(ALERTS_ENABLED_KEY, '1'); } catch { /* ignore */ }
       playNotificationSound();
-      try {
-        new Notification('مدير الورشة — الإشعارات مفعّلة', {
-          body: 'ستصلك هنا تنبيهات مجتمع الورش والتقييمات وردود الإدارة فور وصولها، مع صوت تنبيه لطيف.',
-          icon: NOTIFICATION_ICON,
-          badge: NOTIFICATION_ICON,
-          tag: 'workshop-manager-alerts-enabled',
-          dir: 'rtl',
-          lang: 'ar',
-        });
-      } catch { /* ignore */ }
+      void showSystemNotification(
+        'مدير الورشة — الإشعارات مفعّلة',
+        'ستصلك هنا تنبيهات مجتمع الورش والتقييمات وردود الإدارة فور وصولها، مع صوت تنبيه لطيف.',
+        'workshop-manager-alerts-enabled',
+        {}
+      );
     }
     return result;
   }, []);

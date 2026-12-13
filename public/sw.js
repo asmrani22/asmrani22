@@ -22,6 +22,37 @@ self.addEventListener('message', (event) => {
   }
 });
 
+self.addEventListener('notificationclick', (event) => {
+  const data = event.notification.data || {};
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windowClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      const client = windowClients.find((candidate) => 'focus' in candidate);
+      if (client) {
+        await client.focus();
+        client.postMessage({
+          type: 'workshop-manager-open-notification',
+          itemId: data.itemId || '',
+          targetKind: data.targetKind || '',
+          targetId: data.targetId || '',
+        });
+        return;
+      }
+      if (self.clients.openWindow) {
+        const target =
+          data.targetKind && data.targetId
+            ? `/?communityTarget=${encodeURIComponent(`${data.targetKind}:${data.targetId}`)}`
+            : '/';
+        await self.clients.openWindow(target);
+      }
+    })()
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;

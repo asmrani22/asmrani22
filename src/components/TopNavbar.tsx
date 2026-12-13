@@ -129,14 +129,14 @@ export default function TopNavbar({
     <header className="sticky top-0 z-50 bg-card border-b border-border shadow-sm">
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 flex items-center gap-2 sm:gap-4">
         {/* Right: brand (شعار واسم الورشة) */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex min-w-0 items-center gap-2.5">
           <img
             src="/logo-mark.png"
             alt="مدير الورشة — Workshop Manager"
             className="w-10 h-10 rounded-xl bg-black object-cover shadow-md shrink-0"
           />
-          <div className="overflow-hidden">
-            <h1 className="font-bold text-base sm:text-lg leading-tight text-foreground truncate max-w-[130px] sm:max-w-none">{shopSettings.shopName}</h1>
+          <div className="min-w-0 overflow-hidden">
+            <h1 className="font-bold text-base sm:text-lg leading-tight text-foreground truncate max-w-[110px] sm:max-w-[200px]">{shopSettings.shopName}</h1>
             <p className="text-[11px] text-muted-foreground hidden sm:flex items-center gap-1 leading-tight">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
               <span className="font-bold">مدير الورشة</span>
@@ -268,10 +268,10 @@ export default function TopNavbar({
           <button
             onClick={onLogout}
             title={t('topbar.logout')}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all"
+            aria-label={t('topbar.logout')}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all"
           >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('topbar.logout')}</span>
+            <LogOut className="w-[18px] h-[18px]" />
           </button>
         </div>
       </div>
@@ -313,6 +313,17 @@ export default function TopNavbar({
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-border bg-card p-4 space-y-1.5">
           {visibleNavItems.map(renderNavItem)}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onLogout();
+            }}
+            className="flex w-full items-center gap-3 whitespace-nowrap px-4 py-3 rounded-2xl text-sm font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 transition-all"
+          >
+            <LogOut className="w-5 h-5 shrink-0" />
+            {t('topbar.logout')}
+          </button>
         </div>
       )}
     </header>
