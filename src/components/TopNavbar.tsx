@@ -36,6 +36,7 @@ interface TopNavbarProps {
   onSetSplitRatio: (ratio: '50-50' | '60-40') => void;
   onCloseSplit: () => void;
   isSuperAdmin?: boolean;
+  communityBadgeCount?: number;
 }
 
 const navItems = [
@@ -62,6 +63,7 @@ export default function TopNavbar({
   onSetSplitRatio,
   onCloseSplit,
   isSuperAdmin = false,
+  communityBadgeCount = 0,
 }: TopNavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -96,6 +98,11 @@ export default function TopNavbar({
       >
         <Icon className={`w-5 h-5 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
         {t(`nav.${item.id}`)}
+        {item.id === 'community' && communityBadgeCount > 0 && (
+          <span className="ms-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black leading-none text-white shadow-sm shadow-rose-600/40">
+            {communityBadgeCount > 99 ? '99+' : communityBadgeCount}
+          </span>
+        )}
       </button>
     );
   };

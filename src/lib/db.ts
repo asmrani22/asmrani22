@@ -404,6 +404,8 @@ export async function savePlatformCopyright(
 
 // ---------------- workshops community & app reviews ----------------
 
+export const COMMUNITY_UPDATED_EVENT = 'workshop-manager-community-updated';
+
 export interface CommunityPost {
   id: string;
   workshopId: string | null;

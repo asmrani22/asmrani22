@@ -313,6 +313,22 @@ create policy community_post_likes_delete on public.community_post_likes
   for delete to authenticated
   using (public.is_platform_admin() or public.is_workshop_member(workshop_id));
 
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'community_posts'
+  ) then
+    alter publication supabase_realtime add table public.community_posts;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'app_reviews'
+  ) then
+    alter publication supabase_realtime add table public.app_reviews;
+  end if;
+end $$;
+
 -- ---------- 7) عرض التتبع العام للعملاء (بدون parts_cost وبدون notes) ----------
 create or replace view public.ticket_tracking_view with (security_invoker = false) as
 select

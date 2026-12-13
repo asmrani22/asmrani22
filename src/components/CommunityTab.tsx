@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import { getCountry } from '@/lib/countries';
 import {
   AppReview,
+  COMMUNITY_UPDATED_EVENT,
   CommunityPost,
   CommunityPostLike,
   deleteAppReview,
@@ -156,6 +157,16 @@ export default function CommunityTab({
 
   useEffect(() => {
     void loadCommunityData(false);
+  }, []);
+
+  useEffect(() => {
+    const onCommunityUpdated = () => {
+      void loadCommunityData(true);
+    };
+    window.addEventListener(COMMUNITY_UPDATED_EVENT, onCommunityUpdated);
+    return () => {
+      window.removeEventListener(COMMUNITY_UPDATED_EVENT, onCommunityUpdated);
+    };
   }, []);
 
   const averageRating = useMemo(
