@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import PwaServiceWorker from "@/components/PwaServiceWorker";
 import AppInstallPrompt from "@/components/AppInstallPrompt";
+import CopyrightFooter from "@/components/CopyrightFooter";
 
 const tajawal = Tajawal({
   subsets: ["arabic", "latin"],
@@ -96,7 +97,10 @@ export default function RootLayout({
           <Toaster position="top-center" richColors />
           <PwaServiceWorker />
           <AppInstallPrompt />
-          {children}
+          <div className="min-h-screen flex flex-col">
+            <div className="flex-1 flex flex-col min-h-0 w-full">{children}</div>
+            <CopyrightFooter />
+          </div>
         </TooltipProvider>
         {/* WARNING FOR AGENT: DO NOT REMOVE THIS SCRIPT */}
         <Script src="https://cdn.jsdelivr.net/gh/IdeavoAI/ideavo-scripts@latest/scripts/ideavo.min.js" />

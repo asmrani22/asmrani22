@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Hourglass, Loader2, LogOut, MessageCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { WorkshopStatus } from '@/lib/platform';
-import CopyrightFooter from '@/components/CopyrightFooter';
 
 interface PendingApprovalScreenProps {
   shopName: string;
@@ -72,7 +71,7 @@ export default function PendingApprovalScreen({ shopName, ownerName, supportPhon
   ];
 
   return (
-    <div dir="rtl" className="min-h-screen bg-gradient-to-b from-primary/5 via-background to-background text-foreground flex items-center justify-center p-4">
+    <div dir="rtl" className="flex-1 min-h-0 w-full bg-gradient-to-b from-primary/5 via-background to-background text-foreground flex items-center justify-center p-4">
       <div className="bg-card w-full max-w-lg rounded-3xl border border-border shadow-2xl p-6 sm:p-8 space-y-6 animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="text-center space-y-3">
@@ -176,8 +175,6 @@ export default function PendingApprovalScreen({ shopName, ownerName, supportPhon
             تسجيل الخروج
           </button>
         </div>
-
-        <CopyrightFooter className="border-t border-border px-0 pt-4" />
       </div>
     </div>
   );

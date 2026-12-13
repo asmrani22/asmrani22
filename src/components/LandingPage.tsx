@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import BrandLogo from '@/components/BrandLogo';
-import CopyrightFooter from '@/components/CopyrightFooter';
 import { Wrench, Smartphone, Zap, BarChart3, MessageSquare, ArrowLeft, ChevronLeft, ChevronRight, CheckCircle2, Check, Lock, UserPlus, Eye, Camera, Printer, Barcode, TrendingUp, Package, MessageCircle, RotateCcw, ClipboardList, Wallet } from 'lucide-react';
 
 export const ONBOARDING_SEEN_KEY = 'salesphone_onboarding_seen_v1';
@@ -294,7 +293,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
   const current = slides[slide];
   const isLast = slide === slides.length - 1;
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir="rtl">
+    <div className="flex-1 min-h-0 w-full bg-background text-foreground flex flex-col font-sans" dir="rtl">
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-card/80 backdrop-blur-md border-b border-border shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
@@ -547,7 +546,6 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
             <a href="#" className="hover:text-primary">الدعم الفني</a>
           </div>
         </div>
-        <CopyrightFooter className="mx-auto mt-8 max-w-7xl border-t border-border/60 pt-4" />
       </footer>
     </div>
   );

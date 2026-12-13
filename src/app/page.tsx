@@ -12,7 +12,6 @@ import SuperAdminPanel from '@/components/SuperAdminPanel';
 import PendingApprovalScreen from '@/components/PendingApprovalScreen';
 import SetNewPasswordModal from '@/components/SetNewPasswordModal';
 import BrandLogo from '@/components/BrandLogo';
-import CopyrightFooter from '@/components/CopyrightFooter';
 import {
   AUTH_KEY,
   SuperAdminProfile,
@@ -1193,7 +1192,7 @@ export default function Home() {
   // (except on the public tracking view, which loads on its own).
   if (!authChecked && !forcePublicTracking) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4" dir="rtl">
+      <div className="flex-1 min-h-0 w-full bg-background text-foreground flex items-center justify-center p-4" dir="rtl">
         <div className="text-center space-y-3">
           <Loader2 className="w-10 h-10 animate-spin text-primary mx-auto" />
           <p className="text-sm font-bold text-muted-foreground">جارٍ الاتصال بقاعدة البيانات وتحميل جلستك…</p>
@@ -1206,7 +1205,7 @@ export default function Home() {
   if (!currentUser && activeTab !== 'tracking') {
     return (
       <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
-      <div className="min-h-screen bg-background text-foreground font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
+      <div className="flex-1 flex flex-col min-h-0 w-full bg-background text-foreground font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
         <Toaster position="top-center" richColors />
         <LandingPage
           onOpenLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
@@ -1259,7 +1258,7 @@ export default function Home() {
       : '';
     return (
       <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
-      <div className="min-h-screen bg-background text-foreground flex flex-col" dir={pubIsEn ? 'ltr' : 'rtl'}>
+      <div className="flex-1 min-h-0 w-full bg-background text-foreground flex flex-col" dir={pubIsEn ? 'ltr' : 'rtl'}>
         <Toaster position="top-center" richColors />
         {/* Customer-only header: shop identity (non-clickable) + theme/language toggles only */}
         <header className="sticky top-0 z-40 bg-card/90 backdrop-blur border-b border-border shadow-xs">
@@ -1324,7 +1323,6 @@ export default function Home() {
               {pubIsEn ? 'Contact the shop on WhatsApp' : 'تواصل واتساب مع الورشة'}
             </a>
           ) : null}
-          <CopyrightFooter className="border-t border-border/60 px-0 pt-3" />
         </footer>
       </div>
       </AppSettingsProvider>
@@ -1381,7 +1379,7 @@ export default function Home() {
     );
     return (
       <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
-        <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
+        <div className="flex-1 min-h-0 w-full bg-background text-foreground flex items-center justify-center p-4" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
           <Toaster position="top-center" richColors />
           <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl p-8 text-center space-y-5">
             <div className="w-20 h-20 rounded-full bg-rose-100 dark:bg-rose-950/50 flex items-center justify-center mx-auto">
@@ -1408,7 +1406,6 @@ export default function Home() {
             >
               تسجيل الخروج والعودة لصفحة الدخول
             </button>
-            <CopyrightFooter className="border-t border-border px-0 pt-3" />
           </div>
         </div>
         {passwordRecoveryModal}
@@ -1574,7 +1571,7 @@ export default function Home() {
 
   return (
     <AppSettingsProvider settings={shopSettings} onUpdateSettings={handleUpdateSettings}>
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
+    <div className="flex-1 min-h-0 w-full bg-background text-foreground flex flex-col font-sans" dir={shopSettings.language === 'en' ? 'ltr' : 'rtl'}>
       <Toaster position="top-center" richColors />
 
       <TopNavbar
@@ -1657,8 +1654,6 @@ export default function Home() {
           </main>
         )}
       </div>
-
-      <CopyrightFooter className="border-t border-border bg-muted/30" />
 
       {/* Mobile ticket details modal (replaces split pane on small screens) */}
       {mobileDetailsOpen && (

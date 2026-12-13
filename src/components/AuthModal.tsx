@@ -330,8 +330,8 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between p-6 border-b border-border bg-muted/40">
+      <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] animate-in fade-in zoom-in-95 duration-200">
+        <div className="shrink-0 flex items-center justify-between p-6 border-b border-border bg-muted/40">
           <div className="flex flex-col gap-1.5">
             <BrandLogo size="md" />
             <p className="text-[11px] font-bold text-muted-foreground">
@@ -346,6 +346,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto">
         {pendingCreated ? (
           <div className="p-8 text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/50 flex items-center justify-center mx-auto">
@@ -565,7 +566,8 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
           </div>
         </form>
         )}
-        <CopyrightFooter className="border-t border-border bg-muted/30" />
+        </div>
+        <CopyrightFooter />
       </div>
 
       {recoveryOpen && (
