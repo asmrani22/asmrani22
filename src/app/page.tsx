@@ -10,6 +10,7 @@ import TechniciansTab from '@/components/TechniciansTab';
 import AuthModal, { PlatformUser } from '@/components/AuthModal';
 import SuperAdminPanel from '@/components/SuperAdminPanel';
 import PendingApprovalScreen from '@/components/PendingApprovalScreen';
+import SetNewPasswordModal from '@/components/SetNewPasswordModal';
 import {
   AUTH_KEY,
   SuperAdminProfile,
@@ -90,6 +91,7 @@ export default function Home() {
     typeof window !== 'undefined' ? loadWorkshops() : []
   );
   const [guestWarnOpen, setGuestWarnOpen] = useState(false);
+  const [passwordRecoveryOpen, setPasswordRecoveryOpen] = useState(false);
   const [superAdminProfile, setSuperAdminProfile] = useState<SuperAdminProfile>(() => loadSuperAdminProfile());
 
   // Supabase session state: the workshop profile row linked to the signed-in auth user.
@@ -110,6 +112,9 @@ export default function Home() {
   // (and only guest mode) keeps using the local demo data.
   useEffect(() => {
     let mounted = true;
+    const isPasswordResetArrival =
+      window.location.hash.includes('type=recovery') ||
+      new URLSearchParams(window.location.search).get('reset-password') === '1';
 
     const applyProfile = async (userId: string, email?: string) => {
       if (resolvedUserIdRef.current === userId) return;
@@ -171,6 +176,7 @@ export default function Home() {
         if (!mounted) return;
         const user = data.session?.user;
         if (user) {
+          if (isPasswordResetArrival) setPasswordRecoveryOpen(true);
           await applyProfile(user.id, user.email);
         } else {
           // No Supabase session: drop any legacy pre-migration local workshop session.
@@ -192,7 +198,8 @@ export default function Home() {
         if (mounted) setAuthChecked(true);
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryOpen(true);
       const user = session?.user;
       if (user) {
         void applyProfile(user.id, user.email);
@@ -659,6 +666,15 @@ export default function Home() {
     return `REP-${maxNum + 1}`;
   }, [tickets]);
 
+  const closePasswordRecovery = () => {
+    setPasswordRecoveryOpen(false);
+    try {
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch {
+      // ignore history errors
+    }
+  };
+
   // Guest (demo) read-only guard: returns true when the action must be blocked.
   const guardGuestEdit = (): boolean => {
     if (!isGuest) return false;
@@ -1000,6 +1016,14 @@ export default function Home() {
     toast.success('تم تسجيل الخروج بنجاح');
   };
 
+  const passwordRecoveryModal = (
+    <SetNewPasswordModal
+      isOpen={passwordRecoveryOpen}
+      onClose={closePasswordRecovery}
+      onComplete={closePasswordRecovery}
+    />
+  );
+
   // While the Supabase session is being resolved, show a loading screen
   // (except on the public tracking view, which loads on its own).
   if (!authChecked && !forcePublicTracking) {
@@ -1050,6 +1074,7 @@ export default function Home() {
           }}
           onGuestLogin={handleGuestLogin}
         />
+        {passwordRecoveryModal}
       </div>
       </AppSettingsProvider>
     );
@@ -1169,6 +1194,7 @@ export default function Home() {
           onCheckStatus={handleCheckWorkshopStatus}
           onLogout={handleLogout}
         />
+        {passwordRecoveryModal}
         <Toaster position="top-center" richColors />
       </AppSettingsProvider>
     );
@@ -1221,6 +1247,7 @@ export default function Home() {
             </button>
           </div>
         </div>
+        {passwordRecoveryModal}
       </AppSettingsProvider>
     );
   }
@@ -1520,6 +1547,8 @@ export default function Home() {
         ticket={ticketForWhatsApp}
         shopSettings={shopSettings}
       />
+
+      {passwordRecoveryModal}
 
       {/* Guest read-only warning modal */}
       {guestWarnOpen && (

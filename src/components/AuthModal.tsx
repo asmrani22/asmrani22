@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Wrench, Lock, User, Mail, Shield, UserPlus, Eye, CheckCircle2, AlertCircle, Phone, Loader2 } from 'lucide-react';
+import { X, Wrench, Lock, User, Mail, Shield, UserPlus, Eye, EyeOff, CheckCircle2, AlertCircle, Phone, Loader2, KeyRound, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { COUNTRIES } from '@/lib/countries';
 import { AUTH_KEY } from '@/lib/platform';
@@ -7,9 +7,42 @@ import { supabase } from '@/lib/supabase';
 import {
   clearPendingRegistration,
   createWorkshopForUser,
+  fetchPlatformSupportPhone,
   resolveWorkshopForUser,
   savePendingRegistration,
 } from '@/lib/db';
+
+const REMEMBER_ME_KEY = 'salesphone_remembered_login_v1';
+
+function loadRememberedLogin(): { email: string; password: string } | null {
+  try {
+    const raw = localStorage.getItem(REMEMBER_ME_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { email?: unknown; password?: unknown };
+    if (typeof parsed.email === 'string' && typeof parsed.password === 'string' && parsed.email && parsed.password) {
+      return { email: parsed.email, password: parsed.password };
+    }
+  } catch {
+    // ignore malformed/storage errors
+  }
+  return null;
+}
+
+function saveRememberedLogin(email: string, password: string) {
+  try {
+    localStorage.setItem(REMEMBER_ME_KEY, JSON.stringify({ email, password }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearRememberedLogin() {
+  try {
+    localStorage.removeItem(REMEMBER_ME_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface PlatformUser {
   name: string;
@@ -40,18 +73,50 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingCreated, setPendingCreated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryShopName, setRecoveryShopName] = useState('');
+  const [recoverySending, setRecoverySending] = useState<'email' | 'whatsapp' | null>(null);
+  const [recoverySupportPhone, setRecoverySupportPhone] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
       setPendingCreated(false);
       setNotice(null);
+      setShowPassword(false);
+      setRecoveryOpen(false);
+      const remembered = loadRememberedLogin();
+      if (remembered) {
+        setEmail(remembered.email);
+        setPassword(remembered.password);
+        setRememberMe(true);
+        setRecoveryEmail(remembered.email);
+      } else {
+        setRememberMe(false);
+      }
     }
   }, [isOpen, initialMode]);
+
+  const handleRememberChange = (checked: boolean) => {
+    setRememberMe(checked);
+    if (!checked) clearRememberedLogin();
+  };
+
+  const persistRememberedLogin = (loginEmail: string) => {
+    if (rememberMe) {
+      saveRememberedLogin(loginEmail, password);
+    } else {
+      clearRememberedLogin();
+    }
+  };
 
   if (!isOpen) return null;
 
   const finishLogin = (userData: PlatformUser) => {
+    persistRememberedLogin(userData.email);
     localStorage.setItem(AUTH_KEY, JSON.stringify(userData));
     toast.success('مرحباً بك مجدداً في لوحة الإدارة');
     onLoginSuccess(userData);
@@ -169,6 +234,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
           workshopId: profile.id,
           subscriptionEndsAt: profile.subscriptionEndsAt,
         };
+        persistRememberedLogin(userData.email);
         localStorage.setItem(AUTH_KEY, JSON.stringify(userData));
         onLoginSuccess(userData);
         onClose();
@@ -194,6 +260,69 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
       setNotice('تعذّر الاتصال بقاعدة البيانات. تحقق من اتصالك بالإنترنت وحاول مجدداً.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openRecovery = () => {
+    setRecoveryEmail(email.trim());
+    setRecoveryShopName('');
+    setRecoveryOpen(true);
+    // Prefetch the admin support number now so the WhatsApp link can open
+    // synchronously on click (popup blockers dislike window.open after await).
+    void fetchPlatformSupportPhone().then((phone) => setRecoverySupportPhone(phone));
+  };
+
+  const validateRecoveryEmail = (): string | null => {
+    const recoveryEmailNorm = recoveryEmail.trim().toLowerCase();
+    if (!recoveryEmailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmailNorm)) {
+      toast.error('يرجى إدخال البريد الإلكتروني المسجل بشكل صحيح');
+      return null;
+    }
+    return recoveryEmailNorm;
+  };
+
+  const handleRecoveryWhatsApp = async () => {
+    if (recoverySending) return;
+    const recoveryEmailNorm = validateRecoveryEmail();
+    if (!recoveryEmailNorm) return;
+    const shop = recoveryShopName.trim();
+    if (!shop) {
+      toast.error('يرجى إدخال اسم الورشة');
+      return;
+    }
+    setRecoverySending('whatsapp');
+    try {
+      const supportPhone = recoverySupportPhone ?? (await fetchPlatformSupportPhone());
+      const digits = supportPhone.replace(/[^0-9]/g, '');
+      const message = `مرحباً إدارة المنصة، نسيت كلمة المرور الخاصة بورشتي (${shop})، البريد الإلكتروني: ${recoveryEmailNorm}. أرجو مساعدتي في استعادة الحساب.`;
+      window.open(`https://wa.me/${digits}?text=${encodeURIComponent(message)}`, '_blank');
+      toast.success('تم فتح واتساب الإدارة — أرسل الرسالة الجاهزة لطلب استعادة حسابك');
+    } catch {
+      toast.error('تعذّر الاتصال بقاعدة البيانات. تحقق من اتصالك بالإنترنت وحاول مجدداً.');
+    } finally {
+      setRecoverySending(null);
+    }
+  };
+
+  const handleRecoveryEmail = async () => {
+    if (recoverySending) return;
+    const recoveryEmailNorm = validateRecoveryEmail();
+    if (!recoveryEmailNorm) return;
+    setRecoverySending('email');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(recoveryEmailNorm, {
+        redirectTo: `${window.location.origin}/?reset-password=1`,
+      });
+      if (error) {
+        toast.error(`تعذّر إرسال رابط إعادة التعيين: ${error.message}`);
+        return;
+      }
+      toast.success('تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني. تحقق من صندوق الوارد، وأحياناً من مجلد الرسائل غير المرغوبة.');
+      setRecoveryOpen(false);
+    } catch {
+      toast.error('تعذّر الاتصال بقاعدة البيانات. تحقق من اتصالك بالإنترنت وحاول مجدداً.');
+    } finally {
+      setRecoverySending(null);
     }
   };
 
@@ -334,16 +463,47 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
             <div className="relative">
               <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-4 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full pl-12 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring text-left"
                 dir="ltr"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                title={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-muted-foreground hover:text-foreground transition-all"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
+
+          {mode === 'login' && (
+            <div className="flex items-center justify-between gap-3">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => handleRememberChange(e.target.checked)}
+                  style={{ accentColor: 'var(--primary)' }}
+                  className="w-4 h-4 cursor-pointer shrink-0"
+                />
+                <span className="text-xs font-bold text-foreground">تذكر بيانات الدخول</span>
+              </label>
+              <button
+                type="button"
+                onClick={openRecovery}
+                className="text-xs font-bold text-primary hover:underline shrink-0"
+              >
+                نسيت كلمة المرور؟
+              </button>
+            </div>
+          )}
 
           <div className="pt-2">
             <button
@@ -409,6 +569,104 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
         </form>
         )}
       </div>
+
+      {recoveryOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setRecoveryOpen(false)}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-200"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shadow-md shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-bold text-lg text-foreground">استعادة كلمة المرور</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed mt-0.5">
+                  أدخل البريد الإلكتروني المسجل واسم الورشة، ثم اختر طريقة الاستعادة المناسبة لك.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen(false)}
+                className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-all shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">البريد الإلكتروني المسجل</label>
+                <div className="relative">
+                  <Mail className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <input
+                    type="email"
+                    placeholder="admin@salesphone.com"
+                    value={recoveryEmail}
+                    onChange={(e) => setRecoveryEmail(e.target.value)}
+                    className="w-full pl-4 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">اسم الورشة</label>
+                <div className="relative">
+                  <Wrench className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <input
+                    type="text"
+                    placeholder="مثال: مركز الإتقان لصيانة الهواتف"
+                    value={recoveryShopName}
+                    onChange={(e) => setRecoveryShopName(e.target.value)}
+                    className="w-full pl-4 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleRecoveryWhatsApp}
+                disabled={recoverySending !== null}
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-98 disabled:opacity-60 disabled:pointer-events-none"
+              >
+                {recoverySending === 'whatsapp' ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-5 h-5" />}
+                طلب استعادة فورية عبر واتساب الإدارة
+              </button>
+
+              <div className="flex items-center gap-3 text-[11px] text-muted-foreground py-0.5">
+                <span className="flex-1 border-t border-border" />
+                <span className="font-bold">أو</span>
+                <span className="flex-1 border-t border-border" />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRecoveryEmail}
+                disabled={recoverySending !== null}
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-primary/10 text-primary border border-primary/20 font-bold text-sm hover:bg-primary/20 transition-all active:scale-98 disabled:opacity-60 disabled:pointer-events-none"
+              >
+                {recoverySending === 'email' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-5 h-5" />}
+                إرسال رابط إعادة تعيين للبريد
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen(false)}
+                className="w-full py-2.5 rounded-2xl text-muted-foreground font-bold text-sm hover:text-foreground transition-all"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
