@@ -25,7 +25,6 @@ import {
 } from '@/lib/platform';
 import { supabase } from '@/lib/supabase';
 import {
-  COMMUNITY_UPDATED_EVENT,
   DEFAULT_SUPPORT_PHONE,
   WorkshopProfile,
   deleteExpense,
@@ -34,8 +33,6 @@ import {
   deleteTechnician,
   deleteTicket,
   fetchAllWorkshops,
-  fetchAppReviews,
-  fetchCommunityPosts,
   fetchExpenses,
   fetchInventory,
   fetchPlatformCopyright,
@@ -64,7 +61,8 @@ import {
 import TopNavbar from '@/components/TopNavbar';
 import { AppSettingsProvider } from '@/lib/AppSettingsContext';
 import { applyThemeVars, getThemePreset } from '@/lib/theme';
-import { X, Wrench, Sun, Moon, Globe, MessageCircle, Eye, Lock, UserPlus, AlertTriangle, Loader2, MessagesSquare, Star } from 'lucide-react';
+import { X, Wrench, Sun, Moon, Globe, MessageCircle, Eye, Lock, UserPlus, AlertTriangle, Loader2 } from 'lucide-react';
+import { CommunityFocusTarget, GlobalNotificationItem, useGlobalNotifications } from '@/lib/useGlobalNotifications';
 import { getCountry, normalizePhoneForWhatsApp } from '@/lib/countries';
 import SplitDetailsPane from '@/components/SplitDetailsPane';
 import DashboardTab from '@/components/DashboardTab';
@@ -79,26 +77,6 @@ import PrintReceiptModal from '@/components/PrintReceiptModal';
 import DeviceStickerModal from '@/components/DeviceStickerModal';
 import WhatsAppModal from '@/components/WhatsAppModal';
 import { Toaster, toast } from 'sonner';
-
-const COMMUNITY_LAST_SEEN_KEY = 'workshop_manager_community_last_seen_v1';
-
-function loadCommunityLastSeen(): number {
-  try {
-    const raw = localStorage.getItem(COMMUNITY_LAST_SEEN_KEY);
-    const parsed = raw ? Date.parse(raw) : NaN;
-    return Number.isFinite(parsed) ? parsed : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function saveCommunityLastSeen(at: number): void {
-  try {
-    localStorage.setItem(COMMUNITY_LAST_SEEN_KEY, new Date(at).toISOString());
-  } catch {
-    // ignore storage errors
-  }
-}
 
 export default function Home() {
   // Auth state
@@ -482,125 +460,30 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [trackingInitialQuery, setTrackingInitialQuery] = useState<string>('');
   const [forcePublicTracking, setForcePublicTracking] = useState<boolean>(false);
-  const [communityBadgeCount, setCommunityBadgeCount] = useState(0);
-  const activeTabRef = React.useRef(activeTab);
-  const myCommunityWorkshopIdRef = React.useRef<string | null>(null);
-
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
-
-  useEffect(() => {
-    myCommunityWorkshopIdRef.current = sbProfile?.id || currentUser?.workshopId || null;
-  }, [sbProfile?.id, currentUser?.workshopId]);
-
-  useEffect(() => {
-    if (activeTab !== 'community') return;
-    saveCommunityLastSeen(Date.now());
-    setCommunityBadgeCount(0);
-  }, [activeTab]);
+  const [communityFocus, setCommunityFocus] = useState<CommunityFocusTarget | null>(null);
 
   const communityUserKey = currentUser ? `${currentUser.role || 'user'}:${currentUser.email}` : null;
 
-  useEffect(() => {
-    if (!communityUserKey) return;
-    let cancelled = false;
-    const lastSeen = loadCommunityLastSeen();
-    void Promise.all([fetchCommunityPosts(), fetchAppReviews()])
-      .then(([latestPosts, latestReviews]) => {
-        if (cancelled) return;
-        if (activeTabRef.current === 'community') {
-          setCommunityBadgeCount(0);
-          return;
-        }
-        const unseenCount = [
-          ...latestPosts.map((post) => post.createdAt),
-          ...latestReviews.map((review) => review.createdAt),
-        ].filter((createdAt) => {
-          const created = Date.parse(createdAt);
-          return Number.isFinite(created) && created > lastSeen;
-        }).length;
-        setCommunityBadgeCount(unseenCount);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [communityUserKey]);
+  const handleSelectGlobalNotification = (item: GlobalNotificationItem) => {
+    setActiveTab('community');
+    setCommunityFocus({
+      targetKind: item.targetKind,
+      targetId: item.targetId,
+      nonce: Date.now(),
+    });
+  };
+
+  const globalNotifications = useGlobalNotifications({
+    userKey: communityUserKey,
+    myWorkshopId: sbProfile?.id || currentUser?.workshopId || null,
+    isSuperAdmin,
+    isCommunityActive: activeTab === 'community',
+    onNavigate: handleSelectGlobalNotification,
+  });
 
   useEffect(() => {
-    if (!communityUserKey) return;
-    const handleNewCommunityRow = (kind: 'post' | 'review', row: Record<string, unknown>) => {
-      const shopName =
-        typeof row.shop_name === 'string' && row.shop_name.trim() ? row.shop_name.trim() : 'ورشة';
-      const workshopId = typeof row.workshop_id === 'string' ? row.workshop_id : null;
-      if (
-        workshopId &&
-        myCommunityWorkshopIdRef.current &&
-        workshopId === myCommunityWorkshopIdRef.current
-      ) {
-        if (activeTabRef.current === 'community') saveCommunityLastSeen(Date.now());
-        return;
-      }
-      if (activeTabRef.current === 'community') {
-        saveCommunityLastSeen(Date.now());
-        window.dispatchEvent(new CustomEvent(COMMUNITY_UPDATED_EVENT));
-        return;
-      }
-      setCommunityBadgeCount((count) => count + 1);
-      const message =
-        kind === 'post'
-          ? `مشاركة جديدة في مجتمع الورش من ${shopName}`
-          : `تقييم جديد للتطبيق من ${shopName}`;
-      toast.custom(
-        (toastId) => (
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('community');
-              toast.dismiss(toastId);
-            }}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-right shadow-2xl"
-          >
-            <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
-                kind === 'post'
-                  ? 'bg-primary/10 text-primary'
-                  : 'bg-amber-100 text-amber-600 dark:bg-amber-950/50'
-              }`}
-            >
-              {kind === 'post' ? (
-                <MessagesSquare className="h-5 w-5" />
-              ) : (
-                <Star className="h-5 w-5" fill="currentColor" />
-              )}
-            </span>
-            <span className="min-w-0 flex-1 text-sm font-bold leading-snug text-foreground">
-              {message}
-            </span>
-            <span className="shrink-0 text-xs font-black text-primary">عرض</span>
-          </button>
-        ),
-        { duration: 6000 }
-      );
-    };
-    const channel = supabase
-      .channel('workshop-manager-community-alerts')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'community_posts' },
-        (payload) => handleNewCommunityRow('post', payload.new as Record<string, unknown>)
-      )
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'app_reviews' },
-        (payload) => handleNewCommunityRow('review', payload.new as Record<string, unknown>)
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [communityUserKey]);
+    if (activeTab === 'community') globalNotifications.markAllRead();
+  }, [activeTab, globalNotifications.markAllRead]);
 
   // Unified LocalStorage State
   const [tickets, setTickets] = useState<RepairItem[]>(() => {
@@ -1583,6 +1466,7 @@ export default function Home() {
           isSuperAdmin={isSuperAdmin}
           isGuestMode={isGuest}
           onBeforeGuestAction={() => guardGuestEdit()}
+          focusTarget={communityFocus}
         />
       )}
 
@@ -1641,7 +1525,18 @@ export default function Home() {
         onSetSplitRatio={setSplitRatio}
         onCloseSplit={() => setSplitView(false)}
         isSuperAdmin={isSuperAdmin}
-        communityBadgeCount={communityBadgeCount}
+        communityBadgeCount={globalNotifications.unreadCount}
+        notifications={globalNotifications.notifications}
+        notificationsUnreadCount={globalNotifications.unreadCount}
+        notificationPermission={globalNotifications.permission}
+        notificationsEnabled={globalNotifications.alertsEnabled}
+        onSelectNotification={(item) => {
+          handleSelectGlobalNotification(item);
+          globalNotifications.markAllRead();
+        }}
+        onEnableNotifications={globalNotifications.enableAlerts}
+        onMarkAllNotificationsRead={() => globalNotifications.markAllRead()}
+        onOpenNotifications={() => void globalNotifications.refreshNotifications()}
       />
 
       {isSupabaseMode && dataLoading && (

@@ -36,6 +36,7 @@ import {
   saveCommunityPostAdminReply,
   toggleCommunityPostLike,
 } from '@/lib/db';
+import { CommunityFocusTarget } from '@/lib/useGlobalNotifications';
 
 const COMMUNITY_CATEGORIES = [
   {
@@ -111,6 +112,7 @@ interface CommunityTabProps {
   isSuperAdmin?: boolean;
   isGuestMode?: boolean;
   onBeforeGuestAction?: () => boolean;
+  focusTarget?: CommunityFocusTarget | null;
 }
 
 export default function CommunityTab({
@@ -122,6 +124,7 @@ export default function CommunityTab({
   isSuperAdmin = false,
   isGuestMode = false,
   onBeforeGuestAction,
+  focusTarget = null,
 }: CommunityTabProps) {
   const [activeSubTab, setActiveSubTab] = useState<'posts' | 'reviews'>('posts');
   const [loading, setLoading] = useState(true);
@@ -144,6 +147,7 @@ export default function CommunityTab({
   const [likingPostId, setLikingPostId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('الكل');
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
   const loadCommunityData = async (showRefresh = false) => {
     if (showRefresh) {
@@ -176,6 +180,28 @@ export default function CommunityTab({
       window.removeEventListener(COMMUNITY_UPDATED_EVENT, onCommunityUpdated);
     };
   }, []);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    setActiveSubTab(focusTarget.targetKind);
+    setSearchQuery('');
+    setActiveCategoryFilter('الكل');
+    setHighlightedId(focusTarget.targetId);
+  }, [focusTarget]);
+
+  useEffect(() => {
+    if (!focusTarget || !highlightedId || loading) return;
+    const scrollTimer = window.setTimeout(() => {
+      document
+        .getElementById(`community-${focusTarget.targetKind}-${focusTarget.targetId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 350);
+    const clearTimer = window.setTimeout(() => setHighlightedId(null), 3500);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusTarget, highlightedId, loading]);
 
   const averageRating = useMemo(
     () => (reviews.length ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0),
@@ -675,7 +701,12 @@ export default function CommunityTab({
           return (
             <article
               key={post.id}
-              className="space-y-3 rounded-3xl border border-border bg-card p-5 shadow-xs"
+              id={`community-posts-${post.id}`}
+              className={`space-y-3 rounded-3xl border border-border bg-card p-5 shadow-xs transition-all ${
+                highlightedId === post.id
+                  ? 'border-primary/60 ring-2 ring-primary ring-offset-2 ring-offset-background'
+                  : ''
+              }`}
             >
               <div className="flex flex-wrap items-start gap-3">
                 {renderAuthorHeader(post)}
@@ -854,7 +885,12 @@ export default function CommunityTab({
         filteredReviews.map((review) => (
           <article
             key={review.id}
-            className="space-y-3 rounded-3xl border border-border bg-card p-5 shadow-xs"
+            id={`community-reviews-${review.id}`}
+            className={`space-y-3 rounded-3xl border border-border bg-card p-5 shadow-xs transition-all ${
+              highlightedId === review.id
+                ? 'border-primary/60 ring-2 ring-primary ring-offset-2 ring-offset-background'
+                : ''
+            }`}
           >
             <div className="flex flex-wrap items-start gap-3">
               {renderAuthorHeader(review)}

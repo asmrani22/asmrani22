@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
 import BrandLogo from '@/components/BrandLogo';
+import NotificationBell from '@/components/NotificationBell';
+import { GlobalNotificationItem } from '@/lib/useGlobalNotifications';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import { THEME_PRESETS, getThemePreset } from '@/lib/theme';
 
@@ -37,6 +39,14 @@ interface TopNavbarProps {
   onCloseSplit: () => void;
   isSuperAdmin?: boolean;
   communityBadgeCount?: number;
+  notifications?: GlobalNotificationItem[];
+  notificationsUnreadCount?: number;
+  notificationPermission?: NotificationPermission | 'unsupported';
+  notificationsEnabled?: boolean;
+  onSelectNotification?: (item: GlobalNotificationItem) => void;
+  onEnableNotifications?: () => Promise<NotificationPermission | 'unsupported'>;
+  onMarkAllNotificationsRead?: () => void;
+  onOpenNotifications?: () => void;
 }
 
 const navItems = [
@@ -64,6 +74,14 @@ export default function TopNavbar({
   onCloseSplit,
   isSuperAdmin = false,
   communityBadgeCount = 0,
+  notifications = [],
+  notificationsUnreadCount = 0,
+  notificationPermission = 'default',
+  notificationsEnabled = false,
+  onSelectNotification,
+  onEnableNotifications,
+  onMarkAllNotificationsRead,
+  onOpenNotifications,
 }: TopNavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -140,8 +158,19 @@ export default function TopNavbar({
           {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
 
-        {/* Left: actions (theme, colors, language, split view, logout) */}
+        {/* Left: actions (notifications, theme, colors, language, split view, logout) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <NotificationBell
+            notifications={notifications}
+            unreadCount={notificationsUnreadCount}
+            permission={notificationPermission}
+            alertsEnabled={notificationsEnabled}
+            onSelect={(item) => onSelectNotification?.(item)}
+            onEnableAlerts={async () => (onEnableNotifications ? await onEnableNotifications() : 'unsupported')}
+            onMarkAllRead={() => onMarkAllNotificationsRead?.()}
+            onOpen={onOpenNotifications}
+          />
+
           <button
             onClick={toggleTheme}
             title={isDark ? t('topbar.themeLight') : t('topbar.themeDark')}
