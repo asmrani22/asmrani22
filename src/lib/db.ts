@@ -479,6 +479,7 @@ export interface CommunityPost {
   countryId: string;
   category: string;
   content: string;
+  likesCount: number;
   adminReply: string | null;
   adminReplyAt: string | null;
   createdAt: string;
@@ -486,7 +487,15 @@ export interface CommunityPost {
 
 export interface CommunityPostLike {
   postId: string;
-  workshopId: string;
+  userId: string;
+  workshopId?: string;
+}
+
+export interface ToggleCommunityLikeResult {
+  ok: boolean;
+  liked: boolean;
+  likesCount?: number;
+  error?: string;
 }
 
 export interface AppReview {
@@ -511,6 +520,7 @@ export function rowToCommunityPost(row: Row): CommunityPost {
     countryId: str(row.country_id) || 'SA',
     category: str(row.category) || 'نصائح عامة',
     content: str(row.content),
+    likesCount: num(row.likes_count),
     adminReply: row.admin_reply ? str(row.admin_reply) : null,
     adminReplyAt: row.admin_reply_at ? str(row.admin_reply_at) : null,
     createdAt: str(row.created_at),
@@ -550,21 +560,26 @@ export async function fetchCommunityPosts(): Promise<CommunityPost[]> {
 }
 
 export async function fetchCommunityPostLikes(): Promise<CommunityPostLike[]> {
-  try {
-    const res = await supabase
-      .from('community_post_likes')
-      .select('post_id, workshop_id');
-    if (res.error) {
+  const candidates = ['post_id,user_id,workshop_id', 'post_id,user_id', 'post_id,workshop_id'];
+  for (const cols of candidates) {
+    try {
+      const res = await supabase.from('community_post_likes').select(cols);
+      if (!res.error) {
+        return (((res.data as unknown) as Row[] | null) || []).map((row) => ({
+          postId: str(row.post_id),
+          userId: str(row.user_id),
+          workshopId: row.workshop_id ? str(row.workshop_id) : undefined,
+        }));
+      }
+      const col = extractMissingColumn(res.error);
+      if (col && cols.includes(col)) continue;
       console.error('[db] fetch community_post_likes failed:', res.error.message);
       return [];
+    } catch {
+      return [];
     }
-    return ((res.data as Row[] | null) || []).map((row) => ({
-      postId: str(row.post_id),
-      workshopId: str(row.workshop_id),
-    }));
-  } catch {
-    return [];
   }
+  return [];
 }
 
 export async function insertCommunityPost(input: {
@@ -588,29 +603,117 @@ export async function insertCommunityPost(input: {
   return { data: result.data ? rowToCommunityPost(result.data) : null, error: result.error };
 }
 
-export async function setCommunityPostLiked(
+async function countPostLikes(postId: string): Promise<number | null> {
+  const res = await supabase
+    .from('community_post_likes')
+    .select('post_id')
+    .eq('post_id', postId);
+  if (res.error) return null;
+  return (res.data || []).length;
+}
+
+export async function toggleCommunityPostLike(
   postId: string,
-  workshopId: string,
-  liked: boolean
-): Promise<boolean> {
-  try {
-    const res = liked
-      ? await supabase
-          .from('community_post_likes')
-          .insert({ post_id: postId, workshop_id: workshopId })
-      : await supabase
-          .from('community_post_likes')
-          .delete()
-          .eq('post_id', postId)
-          .eq('workshop_id', workshopId);
-    if (res.error) {
-      console.error('[db] toggle community like failed:', res.error.message);
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
+  userId: string | null,
+  workshopId: string | null,
+  currentLikesCount: number
+): Promise<ToggleCommunityLikeResult> {
+  if (!userId && !workshopId) {
+    return { ok: false, liked: false, error: 'لم يتم تحديد المستخدم الحالي' };
   }
+
+  let identityCol: 'user_id' | 'workshop_id' | null = null;
+  let identityVal = '';
+  let wasLiked = false;
+
+  const checkBy = async (col: 'user_id' | 'workshop_id', val: string) => {
+    const res = await supabase
+      .from('community_post_likes')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq(col, val)
+      .maybeSingle();
+    return res;
+  };
+
+  if (userId) {
+    const res = await checkBy('user_id', userId);
+    if (!res.error) {
+      identityCol = 'user_id';
+      identityVal = userId;
+      wasLiked = !!res.data;
+    } else if (extractMissingColumn(res.error) === 'user_id' && workshopId) {
+      identityCol = 'workshop_id';
+      identityVal = workshopId;
+    } else {
+      return { ok: false, liked: false, error: res.error.message };
+    }
+  }
+  if (!identityCol && workshopId) {
+    identityCol = 'workshop_id';
+    identityVal = workshopId;
+  }
+  if (identityCol === 'workshop_id' && userId && !wasLiked) {
+    const res = await checkBy('workshop_id', workshopId as string);
+    if (!res.error) wasLiked = !!res.data;
+    else if (userId) {
+      identityCol = 'user_id';
+      identityVal = userId;
+    }
+  } else if (identityCol === 'workshop_id' && !userId) {
+    const res = await checkBy('workshop_id', identityVal);
+    if (res.error) return { ok: false, liked: false, error: res.error.message };
+    wasLiked = !!res.data;
+  }
+
+  let newLiked = false;
+  if (wasLiked) {
+    const del = await supabase
+      .from('community_post_likes')
+      .delete()
+      .eq('post_id', postId)
+      .eq(identityCol as string, identityVal);
+    if (del.error) {
+      return { ok: false, liked: true, error: del.error.message };
+    }
+    newLiked = false;
+  } else {
+    const payloads: Row[] = [];
+    if (userId && workshopId) {
+      payloads.push({ post_id: postId, user_id: userId, workshop_id: workshopId });
+      payloads.push({ post_id: postId, user_id: userId });
+      payloads.push({ post_id: postId, workshop_id: workshopId });
+    } else if (userId) {
+      payloads.push({ post_id: postId, user_id: userId });
+    } else if (workshopId) {
+      payloads.push({ post_id: postId, workshop_id: workshopId });
+    }
+    let inserted = false;
+    let lastError = 'Unknown error';
+    for (const payload of payloads) {
+      const res = await supabase.from('community_post_likes').insert(payload);
+      if (!res.error) {
+        inserted = true;
+        break;
+      }
+      lastError = res.error.message;
+      const col = extractMissingColumn(res.error);
+      if (col === 'user_id' || col === 'workshop_id') continue;
+      if (/duplicate key|unique/i.test(res.error.message)) {
+        inserted = true;
+        break;
+      }
+      return { ok: false, liked: false, error: res.error.message };
+    }
+    if (!inserted) return { ok: false, liked: false, error: lastError };
+    newLiked = true;
+  }
+
+  const counted = await countPostLikes(postId);
+  const newCount =
+    counted !== null ? counted : Math.max(0, currentLikesCount + (newLiked ? 1 : -1));
+  const upd = await updateRowDetailed('community_posts', postId, { likes_count: newCount });
+  return { ok: true, liked: newLiked, likesCount: newCount, error: upd.error };
 }
 
 export async function saveCommunityPostAdminReply(

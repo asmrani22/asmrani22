@@ -34,7 +34,7 @@ import {
   insertCommunityPost,
   saveAppReviewAdminReply,
   saveCommunityPostAdminReply,
-  setCommunityPostLiked,
+  toggleCommunityPostLike,
 } from '@/lib/db';
 
 const COMMUNITY_CATEGORIES = [
@@ -103,6 +103,7 @@ function StarRow({ value, starClass = 'w-4 h-4' }: { value: number; starClass?: 
 }
 
 interface CommunityTabProps {
+  myUserId: string | null;
   myWorkshopId: string | null;
   authorName: string;
   shopName: string;
@@ -113,6 +114,7 @@ interface CommunityTabProps {
 }
 
 export default function CommunityTab({
+  myUserId,
   myWorkshopId,
   authorName,
   shopName,
@@ -260,31 +262,77 @@ export default function CommunityTab({
     }
   };
 
-  const likeCountFor = (postId: string) => likes.filter((l) => l.postId === postId).length;
+  const likeCountFor = (post: CommunityPost) =>
+    Math.max(post.likesCount || 0, likes.filter((l) => l.postId === post.id).length);
 
   const isLikedByMe = (postId: string) =>
-    !!myWorkshopId && likes.some((l) => l.postId === postId && l.workshopId === myWorkshopId);
+    likes.some(
+      (l) =>
+        l.postId === postId &&
+        ((!!myUserId && l.userId === myUserId) ||
+          (!!myWorkshopId && l.workshopId === myWorkshopId))
+    );
 
   const handleToggleLike = async (post: CommunityPost) => {
     if (blockedForGuest()) return;
-    if (!myWorkshopId) {
-      toast.error('تعذّر تحديد ورشتك حالياً. سجّل الدخول بحساب ورشة لتتمكن من الإعجاب بالمشاركات');
+    if (!myUserId && !myWorkshopId) {
+      toast.error('تعذّر تحديد حسابك حالياً. سجّل الدخول بحساب ورشة لتتمكن من الإعجاب بالمشاركات');
       return;
     }
     if (likingPostId) return;
     const currentlyLiked = isLikedByMe(post.id);
-    const workshopId = myWorkshopId;
+    const baseCount = likeCountFor(post);
     setLikingPostId(post.id);
     setLikes((prev) =>
       currentlyLiked
-        ? prev.filter((l) => !(l.postId === post.id && l.workshopId === workshopId))
-        : [...prev, { postId: post.id, workshopId }]
+        ? prev.filter(
+            (l) =>
+              !(
+                l.postId === post.id &&
+                ((!!myUserId && l.userId === myUserId) ||
+                  (!!myWorkshopId && l.workshopId === myWorkshopId))
+              )
+          )
+        : [...prev, { postId: post.id, userId: myUserId || '', workshopId: myWorkshopId || undefined }]
     );
-    const ok = await setCommunityPostLiked(post.id, workshopId, !currentlyLiked);
-    setLikingPostId(null);
-    if (!ok) {
-      setLikes(await fetchCommunityPostLikes());
-      toast.error('تعذّر حفظ الإعجاب حالياً. حاول مجدداً');
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id
+          ? { ...p, likesCount: Math.max(0, baseCount + (currentlyLiked ? -1 : 1)) }
+          : p
+      )
+    );
+    try {
+      const result = await toggleCommunityPostLike(
+        post.id,
+        myUserId,
+        myWorkshopId,
+        baseCount
+      );
+      if (!result.ok) {
+        const [freshPosts, freshLikes] = await Promise.all([
+          fetchCommunityPosts(),
+          fetchCommunityPostLikes(),
+        ]);
+        setPosts(freshPosts);
+        setLikes(freshLikes);
+        toast.error(
+          result.error
+            ? `تعذّر حفظ الإعجاب حالياً: ${result.error}`
+            : 'تعذّر حفظ الإعجاب حالياً. حاول مجدداً'
+        );
+        return;
+      }
+      if (typeof result.likesCount === 'number') {
+        setPosts((prev) =>
+          prev.map((p) => (p.id === post.id ? { ...p, likesCount: result.likesCount as number } : p))
+        );
+      }
+      if (result.error) {
+        toast.error(`تم حفظ الإعجاب لكن تعذّر تحديث العداد: ${result.error}`);
+      }
+    } finally {
+      setLikingPostId(null);
     }
   };
 
@@ -657,7 +705,7 @@ export default function CommunityTab({
                   }`}
                 >
                   <Heart className="h-4 w-4" fill={liked ? 'currentColor' : 'none'} />
-                  {likeCountFor(post.id)}
+                  {likeCountFor(post)}
                   <span className="hidden sm:inline">إعجاب</span>
                 </button>
                 <span className="ms-auto flex flex-wrap items-center gap-1.5">

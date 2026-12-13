@@ -1575,6 +1575,7 @@ export default function Home() {
 
       {activeTab === 'community' && (
         <CommunityTab
+          myUserId={sbProfile?.userId || null}
           myWorkshopId={sbProfile?.id || currentUser?.workshopId || null}
           authorName={currentUser?.name || sbProfile?.ownerName || ''}
           shopName={myWorkshop?.shopName || currentUser?.shopName || shopSettings.shopName}

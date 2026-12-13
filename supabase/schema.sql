@@ -211,10 +211,13 @@ create table if not exists public.community_posts (
   country_id text not null default 'SA',
   category text not null default 'نصائح عامة',
   content text not null default '',
+  likes_count int not null default 0,
   admin_reply text,
   admin_reply_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.community_posts add column if not exists likes_count int not null default 0;
 
 create table if not exists public.app_reviews (
   id uuid primary key default gen_random_uuid(),
@@ -231,10 +234,26 @@ create table if not exists public.app_reviews (
 
 create table if not exists public.community_post_likes (
   post_id uuid not null references public.community_posts(id) on delete cascade,
-  workshop_id uuid not null references public.workshops(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
   created_at timestamptz not null default now(),
-  primary key (post_id, workshop_id)
+  primary key (post_id, user_id)
 );
+
+alter table public.community_post_likes
+  add column if not exists user_id uuid references auth.users(id) on delete cascade;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'community_post_likes' and column_name = 'workshop_id'
+  ) then
+    execute 'update public.community_post_likes l set user_id = w.user_id from public.workshops w where w.id = l.workshop_id and l.user_id is null and w.user_id is not null';
+  end if;
+end $$;
+
+update public.community_posts p
+set likes_count = (select count(*) from public.community_post_likes l where l.post_id = p.id);
 
 create index if not exists community_posts_created_idx on public.community_posts(created_at desc);
 create index if not exists app_reviews_created_idx on public.app_reviews(created_at desc);
@@ -306,12 +325,32 @@ create policy community_post_likes_select on public.community_post_likes
 drop policy if exists community_post_likes_insert on public.community_post_likes;
 create policy community_post_likes_insert on public.community_post_likes
   for insert to authenticated
-  with check (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+  with check (public.is_platform_admin() or auth.uid() = user_id);
 
 drop policy if exists community_post_likes_delete on public.community_post_likes;
 create policy community_post_likes_delete on public.community_post_likes
   for delete to authenticated
-  using (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+  using (public.is_platform_admin() or auth.uid() = user_id);
+
+create or replace function public.sync_post_likes_count()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.community_posts set likes_count = likes_count + 1 where id = new.post_id;
+    return new;
+  end if;
+  update public.community_posts set likes_count = greatest(0, likes_count - 1) where id = old.post_id;
+  return old;
+end $$;
+
+drop trigger if exists community_post_likes_count on public.community_post_likes;
+create trigger community_post_likes_count
+  after insert or delete on public.community_post_likes
+  for each row execute function public.sync_post_likes_count();
 
 do $$
 begin
