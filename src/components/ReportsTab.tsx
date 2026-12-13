@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ExpenseItem, InventoryItem, ShopSettings, Technician } from '@/types/repair';
-import { BarChart3, Calendar, DollarSign, TrendingUp, Printer, Package, Wrench } from 'lucide-react';
+import { BarChart3, Calendar, DollarSign, TrendingUp, Printer, Package, Wrench, FileSpreadsheet, Lock } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
+import { toast } from 'sonner';
+import { exportMonthlyReportCsv } from '@/lib/export';
 
 interface ReportsTabProps {
   tickets: RepairItem[];
   expenses: ExpenseItem[];
   shopSettings: ShopSettings;
   technicians: Technician[];
+  isGuestMode?: boolean;
+  /** Returns true when the export must be blocked (guest demo mode). */
+  onBeforeExport?: () => boolean;
 }
 
-export default function ReportsTab({ tickets, expenses, shopSettings, technicians }: ReportsTabProps) {
+export default function ReportsTab({ tickets, expenses, shopSettings, technicians, isGuestMode, onBeforeExport }: ReportsTabProps) {
   const { currencySymbol, t } = useAppSettings();
   const currentDate = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(currentDate.getMonth() + 1);
@@ -64,8 +69,43 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
     }
   ];
 
+  // Technician report rows (shared by the on-screen table and the CSV export)
+  const technicianRows = technicians.map((tech) => {
+    const assigned = tickets.filter(t => t.technicianId === tech.id);
+    const sumExpected = assigned.reduce((sum, t) => sum + t.expectedCost, 0);
+    return {
+      name: tech.name,
+      commissionPercent: tech.commissionPercent,
+      devicesCount: assigned.length,
+      totalRevenue: sumExpected,
+      commission: Math.round(sumExpected * (tech.commissionPercent / 100)),
+    };
+  });
+
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleExportCsv = () => {
+    if (onBeforeExport?.()) return;
+    if (monthTickets.length === 0 && monthExpenses.length === 0) {
+      toast.error('لا توجد بيانات في هذا الشهر لتصديرها');
+      return;
+    }
+    exportMonthlyReportCsv({
+      shopName: shopSettings.shopName,
+      monthLabel: months.find(m => m.value === selectedMonth)?.label || '',
+      year: Number(selectedYear),
+      monthTickets,
+      monthExpenses,
+      technicianRows,
+      totalRevenue,
+      totalSpareParts,
+      totalExpenses: totalExp,
+      netProfit,
+      currencySymbol,
+    });
+    toast.success(`تم تصدير تقرير شهر ${months.find(m => m.value === selectedMonth)?.label} ${selectedYear} بنجاح إلى ملف Excel (CSV)`);
   };
 
   return (
@@ -78,7 +118,7 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
             عرض ملخص الدخل، تكاليف قطع الغيار، المصروفات، وصافي الأرباح لكل شهر.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(Number(e.target.value))}
@@ -97,6 +137,15 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
+          <button
+            onClick={handleExportCsv}
+            title={isGuestMode ? 'التصدير غير متاح في وضع الزائر — أنشئ حساباً لورشتك' : 'تحميل تقرير الشهر المحدد بصيغة Excel (CSV)'}
+            className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-98"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            تصدير إلى Excel (CSV)
+            {isGuestMode && <Lock className="w-3.5 h-3.5" />}
+          </button>
           <button
             onClick={handlePrint}
             className="flex items-center gap-2 bg-secondary text-secondary-foreground px-4 py-2 rounded-xl text-sm font-medium hover:bg-secondary/80 transition-all"
@@ -221,20 +270,15 @@ export default function ReportsTab({ tickets, expenses, shopSettings, technician
                   </td>
                 </tr>
               ) : (
-                technicians.map(tech => {
-                  const assigned = tickets.filter(t => t.technicianId === tech.id);
-                  const sumExpected = assigned.reduce((sum, t) => sum + t.expectedCost, 0);
-                  const commission = Math.round(sumExpected * (tech.commissionPercent / 100));
-                  return (
-                    <tr key={tech.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="px-5 py-4 font-bold text-foreground">{tech.name}</td>
-                      <td className="px-5 py-4 font-bold text-primary font-mono">{tech.commissionPercent}%</td>
-                      <td className="px-5 py-4 font-bold text-foreground font-mono">{assigned.length}</td>
-                      <td className="px-5 py-4 font-bold text-foreground">{sumExpected.toLocaleString()} {currencySymbol}</td>
-                      <td className="px-5 py-4 font-bold text-emerald-600 dark:text-emerald-400">{commission.toLocaleString()} {currencySymbol}</td>
-                    </tr>
-                  );
-                })
+                technicianRows.map((row) => (
+                  <tr key={row.name} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-5 py-4 font-bold text-foreground">{row.name}</td>
+                    <td className="px-5 py-4 font-bold text-primary font-mono">{row.commissionPercent}%</td>
+                    <td className="px-5 py-4 font-bold text-foreground font-mono">{row.devicesCount}</td>
+                    <td className="px-5 py-4 font-bold text-foreground">{row.totalRevenue.toLocaleString()} {currencySymbol}</td>
+                    <td className="px-5 py-4 font-bold text-emerald-600 dark:text-emerald-400">{row.commission.toLocaleString()} {currencySymbol}</td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

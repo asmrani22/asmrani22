@@ -1284,6 +1284,9 @@ export default function Home() {
           statusFilter={ticketStatusFilter}
           onStatusFilterChange={setTicketStatusFilter}
           ticketClickSelectsOnly={splitView || isMobile}
+          technicians={technicians}
+          isGuestMode={isGuest}
+          onBeforeExport={() => guardGuestEdit()}
         />
       )}
 
@@ -1324,6 +1327,8 @@ export default function Home() {
           expenses={expenses}
           shopSettings={shopSettings}
           technicians={technicians}
+          isGuestMode={isGuest}
+          onBeforeExport={() => guardGuestEdit()}
         />
       )}
 
@@ -1340,6 +1345,13 @@ export default function Home() {
           shopSettings={shopSettings}
           onUpdateSettings={handleUpdateSettings}
           onChangePassword={currentUser?.role === 'workshop' ? handleChangeWorkshopPassword : undefined}
+          tickets={tickets}
+          inventory={inventory}
+          expenses={expenses}
+          suppliers={suppliers}
+          technicians={technicians}
+          isGuestMode={isGuest}
+          onBeforeBackup={() => guardGuestEdit()}
         />
       )}
 
@@ -1519,7 +1531,7 @@ export default function Home() {
             <div className="space-y-2">
               <h3 className="font-black text-xl text-foreground">وضع الزائر — للقراءة فقط</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                لا يمكنك إضافة أو تعديل أو حذف أي بيانات (تذاكر، مخزون، موردين، إعدادات) أثناء تصفحك كزائر.
+                لا يمكنك إضافة أو تعديل أو حذف أو تصدير أي بيانات (تذاكر، مخزون، موردين، إعدادات، نسخ احتياطية) أثناء تصفحك كزائر.
                 أنشئ حساباً جديداً لورشتك لتفعيل الصلاحيات الكاملة والبدء في تسجيل بياناتك الحقيقية.
               </p>
             </div>

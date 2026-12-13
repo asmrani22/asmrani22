@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
-import { RepairItem, RepairStatus } from '@/types/repair';
+import { RepairItem, RepairStatus, Technician } from '@/types/repair';
 import { 
   Search, 
   Filter, 
@@ -23,10 +23,13 @@ import {
   Eye,
   X,
   Send,
-  Link2
+  Link2,
+  FileSpreadsheet,
+  Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { normalizePhoneForWhatsApp } from '@/lib/countries';
+import { exportTicketsToCsv } from '@/lib/export';
 
 interface TicketsTabProps {
   tickets: RepairItem[];
@@ -42,6 +45,10 @@ interface TicketsTabProps {
   statusFilter?: string;
   onStatusFilterChange?: (status: string) => void;
   ticketClickSelectsOnly?: boolean;
+  technicians?: Technician[];
+  isGuestMode?: boolean;
+  /** Returns true when the export must be blocked (guest demo mode). */
+  onBeforeExport?: () => boolean;
 }
 
 const allStatuses: RepairStatus[] = [
@@ -67,6 +74,9 @@ export default function TicketsTab({
   statusFilter: controlledStatusFilter,
   onStatusFilterChange,
   ticketClickSelectsOnly,
+  technicians,
+  isGuestMode,
+  onBeforeExport,
 }: TicketsTabProps) {
   const { currencySymbol, t, settings, language } = useAppSettings();
   const [searchQuery, setSearchQuery] = useState('');
@@ -99,6 +109,16 @@ export default function TicketsTab({
 
   const getTrackingUrl = (ticketNumber: string) =>
     `${window.location.origin}/track?track=${ticketNumber}`;
+
+  const handleExportCsv = () => {
+    if (onBeforeExport?.()) return;
+    if (filteredTickets.length === 0) {
+      toast.error('لا توجد تذاكر مطابقة للبحث الحالي لتصديرها');
+      return;
+    }
+    const count = exportTicketsToCsv(filteredTickets, { technicians, currencySymbol });
+    toast.success(`تم تصدير ${count} تذكرة بنجاح إلى ملف Excel (CSV) باللغة العربية`);
+  };
 
   const handleCopyTrackingLink = (ticketNumber: string, id: string) => {
     const url = getTrackingUrl(ticketNumber);
@@ -145,13 +165,24 @@ export default function TicketsTab({
             {t('tickets.subtitle')}
           </p>
         </div>
-        <button
-          onClick={onOpenAddModal}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all active:scale-98"
-        >
-          <Plus className="w-4 h-4" />
-          {t('tickets.addNew')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={handleExportCsv}
+            title={isGuestMode ? 'التصدير غير متاح في وضع الزائر — أنشئ حساباً لورشتك' : 'تحميل التذاكر المعروضة حالياً بصيغة Excel (CSV)'}
+            className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 transition-all active:scale-98"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            تصدير إلى Excel (CSV)
+            {isGuestMode && <Lock className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            onClick={onOpenAddModal}
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all active:scale-98"
+          >
+            <Plus className="w-4 h-4" />
+            {t('tickets.addNew')}
+          </button>
+        </div>
       </div>
 
       {/* Filter / Search Bar */}

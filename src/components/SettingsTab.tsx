@@ -1,19 +1,40 @@
 import React, { useState } from 'react';
-import { ShopSettings } from '@/types/repair';
-import { Settings, Save, Database, ShieldCheck, CheckCircle, Globe, Palette, Languages, MapPin, Lock, Eye, EyeOff } from 'lucide-react';
+import { ExpenseItem, InventoryItem, RepairItem, ShopSettings, Supplier, Technician } from '@/types/repair';
+import { Settings, Save, Database, ShieldCheck, CheckCircle, Globe, Palette, Languages, MapPin, Lock, Eye, EyeOff, Archive, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { COUNTRIES } from '@/lib/countries';
 import { THEME_PRESETS } from '@/lib/theme';
 import { useAppSettings } from '@/lib/AppSettingsContext';
+import { downloadFullWorkshopBackup, deriveWorkshopCustomers } from '@/lib/export';
 
 interface SettingsTabProps {
   shopSettings: ShopSettings;
   onUpdateSettings: (newSettings: ShopSettings) => void;
   /** Workshop owners only: changes the password of their own workshop account. */
   onChangePassword?: (currentPassword: string, newPassword: string) => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
+  /** Current workshop data used to build the full backup file. */
+  tickets?: RepairItem[];
+  inventory?: InventoryItem[];
+  expenses?: ExpenseItem[];
+  suppliers?: Supplier[];
+  technicians?: Technician[];
+  isGuestMode?: boolean;
+  /** Returns true when the backup download must be blocked (guest demo mode). */
+  onBeforeBackup?: () => boolean;
 }
 
-export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePassword }: SettingsTabProps) {
+export default function SettingsTab({
+  shopSettings,
+  onUpdateSettings,
+  onChangePassword,
+  tickets = [],
+  inventory = [],
+  expenses = [],
+  suppliers = [],
+  technicians = [],
+  isGuestMode,
+  onBeforeBackup,
+}: SettingsTabProps) {
   const [formData, setFormData] = useState<ShopSettings>(shopSettings);
   const [saved, setSaved] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -48,6 +69,21 @@ export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePa
     setNewPassword('');
     setConfirmPassword('');
     toast.success(language === 'en' ? 'Workshop password changed successfully' : 'تم تغيير كلمة مرور الورشة بنجاح');
+  };
+
+  const customersCount = deriveWorkshopCustomers(tickets).length;
+
+  const handleDownloadBackup = () => {
+    if (onBeforeBackup?.()) return;
+    const ticketsCount = downloadFullWorkshopBackup({
+      shopSettings,
+      tickets,
+      inventory,
+      expenses,
+      suppliers,
+      technicians,
+    });
+    toast.success(`تم تحميل النسخة الاحتياطية الشاملة بنجاح — تتضمن ${ticketsCount} تذكرة صيانة و${customersCount} عميل و${inventory.length} صنف مخزون و${expenses.length} مصروف`);
   };
 
   const patchSettings = (patch: Partial<ShopSettings>) => {
@@ -238,6 +274,59 @@ export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePa
           </div>
         </div>
       )}
+
+      {/* Full workshop backup (Arabic / RTL) */}
+      <div dir="rtl" className="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <Archive className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-lg text-foreground">النسخ الاحتياطي لبيانات الورشة</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed mt-0.5">
+              نزّل نسخة احتياطية شاملة تحتوي على كافة تذاكر الصيانة، بيانات العملاء المستخرجة منها،
+              المخزون، المصروفات، الموردين، الفنيين، وإعدادات الورشة — في ملف واحد بصيغة JSON يمكنك الاحتفاظ به بأمان.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            { label: 'تذكرة صيانة', value: tickets.length },
+            { label: 'عميل', value: customersCount },
+            { label: 'صنف مخزون', value: inventory.length },
+            { label: 'سجل مصروفات', value: expenses.length },
+          ].map((stat) => (
+            <div key={stat.label} className="bg-muted/40 border border-border rounded-2xl px-3 py-2.5 text-center">
+              <div className="font-black text-lg text-foreground font-mono leading-tight">{stat.value}</div>
+              <div className="text-[11px] text-muted-foreground font-bold">{stat.label}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            title={isGuestMode ? 'النسخة الاحتياطية غير متاحة في وضع الزائر — أنشئ حساباً لورشتك' : 'تحميل ملف النسخة الاحتياطية الشاملة لبيانات الورشة'}
+            className="flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 transition-all active:scale-98"
+          >
+            <Download className="w-4 h-4" />
+            تحميل نسخة احتياطية شاملة
+            {isGuestMode && <Lock className="w-3.5 h-3.5" />}
+          </button>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            يتم إنشاء النسخة من بيانات ورشتك الحالية المحفوظة في قاعدة البيانات كما هي، دون تعديلها.
+          </p>
+        </div>
+
+        {isGuestMode && (
+          <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl px-4 py-3 text-amber-800 dark:text-amber-300 text-xs font-bold leading-relaxed">
+            <Lock className="w-4 h-4 shrink-0" />
+            وضع الزائر للقراءة فقط: لا يمكن تحميل النسخ الاحتياطية أثناء التصفح كزائر. أنشئ حساباً جديداً لورشتك لتفعيل هذه الميزة.
+          </div>
+        )}
+      </div>
 
       {/* Appearance: Language + Theme */}
       <div className="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-6">
