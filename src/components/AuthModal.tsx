@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { X, Wrench, Lock, User, Mail, Shield, UserPlus, Eye, CheckCircle2, AlertCircle, Phone } from 'lucide-react';
+import { X, Wrench, Lock, User, Mail, Shield, UserPlus, Eye, CheckCircle2, AlertCircle, Phone, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { COUNTRIES } from '@/lib/countries';
+import { AUTH_KEY } from '@/lib/platform';
+import { supabase } from '@/lib/supabase';
 import {
-  AUTH_KEY,
-  ensureLegacyWorkshop,
-  findWorkshopByEmail,
-  loadSuperAdminProfile,
-  registerWorkshop,
-} from '@/lib/platform';
+  clearPendingRegistration,
+  createWorkshopForUser,
+  resolveWorkshopForUser,
+  savePendingRegistration,
+} from '@/lib/db';
 
 export interface PlatformUser {
   name: string;
@@ -38,6 +39,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
   const [phone, setPhone] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingCreated, setPendingCreated] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -56,91 +58,101 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
     onClose();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setNotice(null);
     if (!email || !password) {
       toast.error('يرجى ملء جميع الحقول المطلوبة');
       return;
     }
     const emailNorm = email.trim().toLowerCase();
-
-    if (mode === 'register') {
-      if (!managerName || !shopName) {
-        toast.error('يرجى إدخال اسم الورشة والمدير');
+    setSubmitting(true);
+    try {
+      if (mode === 'register') {
+        if (!managerName || !shopName) {
+          toast.error('يرجى إدخال اسم الورشة والمدير');
+          return;
+        }
+        const { data, error } = await supabase.auth.signUp({
+          email: emailNorm,
+          password,
+          options: { data: { owner_name: managerName, shop_name: shopName } },
+        });
+        if (error) {
+          const msg = /already|registered|exists/i.test(error.message)
+            ? 'هذا البريد الإلكتروني مسجل مسبقاً في المنصة. جرّب تسجيل الدخول.'
+            : error.message;
+          setNotice(msg);
+          toast.error(msg);
+          return;
+        }
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          const msg = 'هذا البريد الإلكتروني مسجل مسبقاً في المنصة. جرّب تسجيل الدخول.';
+          setNotice(msg);
+          toast.error(msg);
+          return;
+        }
+        const pending = { ownerName: managerName, shopName, email: emailNorm, phone, countryId };
+        savePendingRegistration(data.user ? { ...pending, userId: data.user.id } : pending);
+        if (data.user && data.session) {
+          const created = await createWorkshopForUser({ ...pending, userId: data.user.id });
+          if (created) clearPendingRegistration();
+          await supabase.auth.signOut();
+        }
+        setPendingCreated(true);
         return;
       }
-      const result = registerWorkshop({ ownerName: managerName, shopName, email: emailNorm, password, phone, countryId });
-      if (!result.ok) {
-        setNotice(result.error || 'تعذّر إنشاء الحساب');
-        toast.error(result.error || 'تعذّر إنشاء الحساب');
-        return;
-      }
-      setPendingCreated(true);
-      return;
-    }
 
-    // Login: super admin first (always uses the stored, possibly updated, profile).
-    const superAdmin = loadSuperAdminProfile();
-    if (emailNorm === superAdmin.email) {
-      if (password === superAdmin.password) {
-        finishLogin({ name: superAdmin.name, email: superAdmin.email, shopName: 'منصة سيلز فون', role: 'superadmin' });
-      } else {
+      // Login via Supabase Auth, then load the workshop profile row.
+      const { data, error } = await supabase.auth.signInWithPassword({ email: emailNorm, password });
+      if (error || !data.user) {
         setNotice('بيانات الدخول غير صحيحة. تأكد من البريد الإلكتروني وكلمة المرور.');
-      }
-      return;
-    }
-
-    const account = findWorkshopByEmail(emailNorm);
-    if (account) {
-      if (account.password && account.password !== password) {
-        setNotice('بيانات الدخول غير صحيحة. تأكد من البريد الإلكتروني وكلمة المرور.');
         return;
       }
-      if (account.status === 'pending') {
+      const profile = await resolveWorkshopForUser(data.user);
+      if (!profile) {
+        await supabase.auth.signOut();
+        setNotice('لم يتم العثور على ملف ورشتك في قاعدة البيانات. تواصل مع إدارة المنصة أو أنشئ حساباً جديداً.');
+        return;
+      }
+      if (profile.role === 'super_admin') {
+        finishLogin({
+          name: profile.ownerName,
+          email: profile.email,
+          shopName: profile.shopName || 'منصة سيلز فون',
+          countryId: profile.countryId,
+          role: 'superadmin',
+          workshopId: profile.id,
+          subscriptionEndsAt: profile.subscriptionEndsAt,
+        });
+        return;
+      }
+      if (profile.status === 'pending') {
+        await supabase.auth.signOut();
         setNotice('حسابك قيد المراجعة والتفعيل من قبل الإدارة. سيتم إتاحة الدخول فور اعتماد الطلب.');
         return;
       }
-      if (account.status === 'suspended') {
+      if (profile.status === 'suspended') {
+        await supabase.auth.signOut();
         setNotice('تم إيقاف حساب ورشتك من قبل إدارة المنصة. تواصل مع الإدارة لمعرفة التفاصيل.');
         return;
       }
       finishLogin({
-        name: account.ownerName,
-        email: account.email,
-        shopName: account.shopName,
-        countryId: account.countryId,
+        name: profile.ownerName,
+        email: profile.email,
+        shopName: profile.shopName,
+        countryId: profile.countryId,
         role: 'workshop',
-        workshopId: account.id,
-        subscriptionEndsAt: account.subscriptionEndsAt,
+        workshopId: profile.id,
+        subscriptionEndsAt: profile.subscriptionEndsAt,
       });
-      return;
+    } catch (err) {
+      console.error(err);
+      setNotice('تعذّر الاتصال بقاعدة البيانات. تحقق من اتصالك بالإنترنت وحاول مجدداً.');
+    } finally {
+      setSubmitting(false);
     }
-
-    // Legacy fallback: a session saved before multi-tenancy existed.
-    try {
-      const saved = localStorage.getItem(AUTH_KEY);
-      const legacy = saved ? JSON.parse(saved) : null;
-      if (legacy && typeof legacy.email === 'string' && legacy.email.trim().toLowerCase() === emailNorm) {
-        const acc = ensureLegacyWorkshop(legacy);
-        if (acc.status === 'active') {
-          finishLogin({
-            name: acc.ownerName,
-            email: acc.email,
-            shopName: acc.shopName,
-            countryId: acc.countryId,
-            role: 'workshop',
-            workshopId: acc.id,
-            subscriptionEndsAt: acc.subscriptionEndsAt,
-          });
-          return;
-        }
-      }
-    } catch {
-      // ignore legacy parse errors
-    }
-
-    setNotice('لا يوجد حساب مسجل بهذا البريد الإلكتروني. أنشئ حساب ورشة جديد أولاً.');
   };
 
   return (
@@ -293,9 +305,15 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-bold text-sm shadow-lg shadow-primary/25 hover:opacity-95 transition-all disabled:opacity-60 disabled:pointer-events-none flex items-center justify-center gap-2"
             >
-              {mode === 'login' ? 'تسجيل الدخول إلى لوحة التحكم' : 'إرسال طلب إنشاء الحساب'}
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              {submitting
+                ? 'جارٍ الاتصال بقاعدة البيانات…'
+                : mode === 'login'
+                  ? 'تسجيل الدخول إلى لوحة التحكم'
+                  : 'إرسال طلب إنشاء الحساب'}
             </button>
           </div>
 

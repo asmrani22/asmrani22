@@ -10,7 +10,7 @@ interface SettingsTabProps {
   shopSettings: ShopSettings;
   onUpdateSettings: (newSettings: ShopSettings) => void;
   /** Workshop owners only: changes the password of their own workshop account. */
-  onChangePassword?: (currentPassword: string, newPassword: string) => { ok: boolean; error?: string };
+  onChangePassword?: (currentPassword: string, newPassword: string) => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
 }
 
 export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePassword }: SettingsTabProps) {
@@ -25,7 +25,7 @@ export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePa
 
   const { t, language } = useAppSettings();
 
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
     if (!onChangePassword) return;
     if (!currentPassword || !newPassword || !confirmPassword) {
       toast.error(language === 'en' ? 'Please fill in all password fields' : 'يرجى ملء جميع حقول تغيير كلمة المرور');
@@ -39,7 +39,7 @@ export default function SettingsTab({ shopSettings, onUpdateSettings, onChangePa
       toast.error(language === 'en' ? 'Password confirmation does not match' : 'تأكيد كلمة المرور الجديدة غير مطابق لها');
       return;
     }
-    const result = onChangePassword(currentPassword, newPassword);
+    const result = await onChangePassword(currentPassword, newPassword);
     if (!result.ok) {
       toast.error(result.error || (language === 'en' ? 'Could not change password' : 'تعذّر تغيير كلمة المرور'));
       return;

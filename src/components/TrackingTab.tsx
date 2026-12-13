@@ -1,33 +1,72 @@
 import React, { useState, useEffect } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import { RepairItem, ShopSettings } from '@/types/repair';
-import { Search, Smartphone, CheckCircle2, Clock, Wrench, ArrowRight, ShieldCheck, Phone, DollarSign, Camera, RotateCcw } from 'lucide-react';
+import { Search, Smartphone, CheckCircle2, Clock, Wrench, ArrowRight, ShieldCheck, Phone, DollarSign, Camera, RotateCcw, Loader2 } from 'lucide-react';
+
+export interface PublicShopInfo {
+  shopName?: string;
+  shopPhone?: string;
+  shopAddress?: string;
+  countryId?: string;
+}
 
 interface TrackingTabProps {
   tickets: RepairItem[];
   shopSettings: ShopSettings;
   initialQuery?: string;
+  /** When provided (public tracking), search Supabase instead of the local tickets array. */
+  onSearchTicket?: (query: string) => Promise<{ tickets: RepairItem[] } & PublicShopInfo>;
+  onFoundShopInfo?: (info: PublicShopInfo) => void;
 }
 
-export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }: TrackingTabProps) {
+export default function TrackingTab({ tickets, shopSettings, initialQuery = '', onSearchTicket, onFoundShopInfo }: TrackingTabProps) {
   const { currencySymbol, t } = useAppSettings();
   const [query, setQuery] = useState(initialQuery);
   const [searched, setSearched] = useState(false);
   const [foundTickets, setFoundTickets] = useState<RepairItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialQuery) {
       setQuery(initialQuery);
-      handleSearch(initialQuery);
+      void handleSearch(initialQuery);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 
-  const handleSearch = (searchVal?: string) => {
+  const handleSearch = async (searchVal?: string) => {
     const raw = (searchVal !== undefined ? searchVal : query).trim().toLowerCase();
     if (!raw) return;
 
     // Remove '#' if entered by user
     const q = raw.replace(/^#/, '');
+
+    if (onSearchTicket) {
+      setSearching(true);
+      setSearchError(null);
+      try {
+        const res = await onSearchTicket(q);
+        setFoundTickets(res.tickets);
+        setSearched(true);
+        if (res.tickets.length > 0) {
+          onFoundShopInfo?.({
+            shopName: res.shopName,
+            shopPhone: res.shopPhone,
+            shopAddress: res.shopAddress,
+            countryId: res.countryId,
+          });
+        }
+      } catch (err) {
+        console.error(err);
+        setFoundTickets([]);
+        setSearched(true);
+        setSearchError('تعذّر الاتصال بقاعدة البيانات أثناء البحث. تحقق من اتصالك بالإنترنت وحاول مجدداً.');
+      } finally {
+        setSearching(false);
+      }
+      return;
+    }
 
     const matches = tickets.filter(t => {
       const matchTicket = t.ticketNumber.toLowerCase().includes(q) || t.ticketNumber.toLowerCase().replace(/[^0-9]/g, '') === q;
@@ -81,17 +120,25 @@ export default function TrackingTab({ tickets, shopSettings, initialQuery = '' }
             placeholder={t('tracking.placeholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
             className="w-full pl-4 pr-12 py-3 bg-background border border-input rounded-2xl text-base focus:outline-none focus:ring-2 focus:ring-ring font-mono"
           />
         </div>
         <button
-          onClick={() => handleSearch()}
-          className="bg-primary text-primary-foreground px-8 py-3 rounded-2xl font-bold text-sm shadow-md shadow-primary/25 hover:opacity-95 transition-all active:scale-95 self-end whitespace-nowrap"
+          onClick={() => void handleSearch()}
+          disabled={searching}
+          className="bg-primary text-primary-foreground px-8 py-3 rounded-2xl font-bold text-sm shadow-md shadow-primary/25 hover:opacity-95 transition-all active:scale-95 self-end whitespace-nowrap disabled:opacity-60 disabled:pointer-events-none flex items-center gap-2"
         >
-          {t('tracking.searchBtn')}
+          {searching && <Loader2 className="w-4 h-4 animate-spin" />}
+          {searching ? 'جارٍ البحث…' : t('tracking.searchBtn')}
         </button>
       </div>
+
+      {searchError && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 rounded-2xl p-4 text-xs font-semibold text-center">
+          {searchError}
+        </div>
+      )}
 
       {/* Results Section */}
       {searched && (

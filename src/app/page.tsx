@@ -13,19 +13,47 @@ import {
   AUTH_KEY,
   SuperAdminProfile,
   WorkshopAccount,
-  ensureLegacyWorkshop,
-  getPlatformSupportPhone,
   isSubscriptionExpired,
-  isSuperAdminEmail,
   loadSuperAdminProfile,
   loadWorkshops,
   saveSuperAdminProfile,
   saveWorkshops,
 } from '@/lib/platform';
+import { supabase } from '@/lib/supabase';
+import {
+  DEFAULT_SUPPORT_PHONE,
+  WorkshopProfile,
+  deleteExpense,
+  deleteInventoryItem,
+  deleteSupplier,
+  deleteTechnician,
+  deleteTicket,
+  fetchAllWorkshops,
+  fetchExpenses,
+  fetchInventory,
+  fetchPlatformSupportPhone,
+  fetchShopSettingsRow,
+  fetchSuppliers,
+  fetchTechnicians,
+  fetchTickets,
+  insertExpense,
+  insertInventoryItem,
+  insertSupplier,
+  insertTechnician,
+  insertTicket,
+  resolveWorkshopForUser,
+  rowToShopSettings,
+  savePlatformSupportPhone,
+  saveShopSettingsRow,
+  searchPublicTickets,
+  updateSupplier,
+  updateTicket,
+  updateWorkshopById,
+} from '@/lib/db';
 import TopNavbar from '@/components/TopNavbar';
 import { AppSettingsProvider } from '@/lib/AppSettingsContext';
 import { applyThemeVars, getThemePreset } from '@/lib/theme';
-import { X, Wrench, Sun, Moon, Globe, MessageCircle, Eye, Lock, UserPlus, AlertTriangle } from 'lucide-react';
+import { X, Wrench, Sun, Moon, Globe, MessageCircle, Eye, Lock, UserPlus, AlertTriangle, Loader2 } from 'lucide-react';
 import { getCountry, normalizePhoneForWhatsApp } from '@/lib/countries';
 import SplitDetailsPane from '@/components/SplitDetailsPane';
 import DashboardTab from '@/components/DashboardTab';
@@ -60,33 +88,189 @@ export default function Home() {
   const [guestWarnOpen, setGuestWarnOpen] = useState(false);
   const [superAdminProfile, setSuperAdminProfile] = useState<SuperAdminProfile>(() => loadSuperAdminProfile());
 
-  const isGuest = currentUser?.role === 'guest';
-  const isSuperAdmin = currentUser?.role === 'superadmin' || isSuperAdminEmail(currentUser?.email);
+  // Supabase session state: the workshop profile row linked to the signed-in auth user.
+  const [sbProfile, setSbProfile] = useState<WorkshopProfile | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [supportPhone, setSupportPhone] = useState<string>(DEFAULT_SUPPORT_PHONE);
+  const [publicShopInfo, setPublicShopInfo] = useState<{ shopName?: string; shopPhone?: string; shopAddress?: string; countryId?: string } | null>(null);
+  const resolvedUserIdRef = React.useRef<string | null>(null);
+  const settingsHydratedForRef = React.useRef<string | null>(null);
 
-  // Upgrade pre-multi-tenant sessions to workshop accounts (grandfathering).
+  const isGuest = currentUser?.role === 'guest';
+  const isSuperAdmin = currentUser?.role === 'superadmin';
+  const isSupabaseMode = !!sbProfile && currentUser?.role !== 'guest';
+
+  // Establish the Supabase session on mount and keep it in sync.
+  // Signed-in workshops/super admins get all data from Supabase; guest mode
+  // (and only guest mode) keeps using the local demo data.
   useEffect(() => {
-    if (!currentUser || currentUser.role) return;
-    if (isSuperAdminEmail(currentUser.email)) {
-      setCurrentUser({ ...currentUser, role: 'superadmin' });
-      return;
-    }
-    const acc = ensureLegacyWorkshop(currentUser);
-    setWorkshops(loadWorkshops());
-    setCurrentUser({ ...currentUser, role: 'workshop', workshopId: acc.id, subscriptionEndsAt: acc.subscriptionEndsAt });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let mounted = true;
+
+    const applyProfile = async (userId: string, email?: string) => {
+      if (resolvedUserIdRef.current === userId) return;
+      const profile = await resolveWorkshopForUser({ id: userId, email });
+      if (!mounted || !profile) return;
+      resolvedUserIdRef.current = userId;
+      setSbProfile(profile);
+      const platformUser: PlatformUser =
+        profile.role === 'super_admin'
+          ? {
+              name: profile.ownerName,
+              email: profile.email,
+              shopName: profile.shopName || 'منصة سيلز فون',
+              countryId: profile.countryId,
+              role: 'superadmin',
+              workshopId: profile.id,
+              subscriptionEndsAt: profile.subscriptionEndsAt,
+            }
+          : {
+              name: profile.ownerName,
+              email: profile.email,
+              shopName: profile.shopName,
+              countryId: profile.countryId,
+              role: 'workshop',
+              workshopId: profile.id,
+              subscriptionEndsAt: profile.subscriptionEndsAt,
+            };
+      setCurrentUser(platformUser);
+      try {
+        localStorage.setItem(AUTH_KEY, JSON.stringify(platformUser));
+      } catch {
+        // ignore storage errors
+      }
+      if (profile.role === 'super_admin') {
+        fetchAllWorkshops().then((rows) => {
+          if (!mounted) return;
+          setWorkshops(rows);
+          const me = rows.find((r) => r.id === profile.id);
+          if (me) {
+            setSuperAdminProfile({
+              name: me.ownerName,
+              email: me.email,
+              password: '',
+              supportPhone: me.whatsapp || me.phone || DEFAULT_SUPPORT_PHONE,
+            });
+          }
+        });
+      } else {
+        setWorkshops([profile]);
+      }
+      fetchPlatformSupportPhone().then((phone) => {
+        if (mounted) setSupportPhone(phone);
+      });
+    };
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!mounted) return;
+        const user = data.session?.user;
+        if (user) {
+          await applyProfile(user.id, user.email);
+        } else {
+          // No Supabase session: drop any legacy pre-migration local workshop session.
+          setCurrentUser((prev) => {
+            if (prev && prev.role !== 'guest') {
+              try {
+                localStorage.removeItem(AUTH_KEY);
+              } catch {
+                // ignore
+              }
+              return null;
+            }
+            return prev;
+          });
+        }
+        if (mounted) setAuthChecked(true);
+      })
+      .catch(() => {
+        if (mounted) setAuthChecked(true);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user;
+      if (user) {
+        void applyProfile(user.id, user.email);
+      } else if (resolvedUserIdRef.current) {
+        resolvedUserIdRef.current = null;
+        setSbProfile(null);
+        setCurrentUser((prev) => (prev?.role === 'guest' ? prev : null));
+      }
+    });
+
+    fetchPlatformSupportPhone().then((phone) => {
+      if (mounted) setSupportPhone(phone);
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
-  // Refresh the workshops registry whenever the auth modal closes (registrations happen there).
-  useEffect(() => {
-    if (!authModalOpen) setWorkshops(loadWorkshops());
-  }, [authModalOpen]);
-
   const handleUpdateWorkshops = (next: WorkshopAccount[]) => {
+    const prevList = workshops;
     setWorkshops(next);
+    if (isSupabaseMode && isSuperAdmin) {
+      const prevById = new Map(prevList.map((w) => [w.id, w]));
+      next.forEach((w) => {
+        const prev = prevById.get(w.id);
+        if (!prev || JSON.stringify(prev) !== JSON.stringify(w)) {
+          void updateWorkshopById(w.id, w).then((ok) => {
+            if (!ok) toast.error(`تعذّر حفظ تغييرات الورشة «${w.shopName}» في قاعدة البيانات`);
+          });
+        }
+      });
+      return;
+    }
     saveWorkshops(next);
   };
 
-  const handleSaveSuperAdminProfile = (profile: SuperAdminProfile) => {
+  const handleSaveSuperAdminProfile = async (profile: SuperAdminProfile): Promise<boolean> => {
+    if (isSupabaseMode && sbProfile) {
+      try {
+        const ok = await updateWorkshopById(sbProfile.id, {
+          ...sbProfile,
+          ownerName: profile.name,
+          email: profile.email,
+          phone: profile.supportPhone,
+        });
+        if (!ok) {
+          toast.error('تعذّر حفظ بيانات الإدارة في قاعدة البيانات. حاول مجدداً.');
+          return false;
+        }
+        await savePlatformSupportPhone(profile.supportPhone);
+        setSupportPhone(profile.supportPhone.replace(/[^0-9]/g, '') || DEFAULT_SUPPORT_PHONE);
+        if (profile.password && profile.password !== superAdminProfile.password) {
+          const { error } = await supabase.auth.updateUser({ password: profile.password });
+          if (error) {
+            toast.error(error.message);
+            return false;
+          }
+        }
+        if (profile.email !== superAdminProfile.email) {
+          const { error } = await supabase.auth.updateUser({ email: profile.email });
+          if (error) {
+            toast.error(error.message);
+            return false;
+          }
+        }
+        setSuperAdminProfile({ ...profile, password: '' });
+        setSbProfile((prev) =>
+          prev ? { ...prev, ownerName: profile.name, email: profile.email, phone: profile.supportPhone, whatsapp: profile.supportPhone } : prev
+        );
+        setCurrentUser((prev) => (prev ? { ...prev, name: profile.name, email: profile.email } : prev));
+        setWorkshops((prev) =>
+          prev.map((w) => (w.id === sbProfile.id ? { ...w, ownerName: profile.name, email: profile.email, phone: profile.supportPhone } : w))
+        );
+        return true;
+      } catch (err) {
+        console.error(err);
+        toast.error('حدث خطأ أثناء حفظ بيانات الإدارة في قاعدة البيانات');
+        return false;
+      }
+    }
     const saved = saveSuperAdminProfile(profile);
     setSuperAdminProfile(saved);
     setCurrentUser((prev) => {
@@ -99,14 +283,35 @@ export default function Home() {
       }
       return next;
     });
+    return true;
   };
 
-  const handleChangeWorkshopPassword = (
+  const handleVerifySuperAdminPassword = async (password: string): Promise<boolean> => {
+    const email = currentUser?.email || superAdminProfile.email;
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return !error;
+  };
+
+  const handleChangeWorkshopPassword = async (
     currentPassword: string,
     newPassword: string
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     if (!currentUser || currentUser.role !== 'workshop') {
       return { ok: false, error: 'هذه الميزة متاحة فقط لأصحاب الورش المسجلين في المنصة' };
+    }
+    if (isSupabaseMode) {
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email: currentUser.email,
+        password: currentPassword,
+      });
+      if (verifyError) {
+        return { ok: false, error: 'كلمة المرور الحالية غير صحيحة' };
+      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
     }
     const account = workshops.find(
       (w) =>
@@ -193,6 +398,43 @@ export default function Home() {
     return initialTechnicians;
   });
 
+  // Supabase mode: load this workshop's data (empty on first login — nothing is seeded).
+  const sbWorkshopId = sbProfile?.id;
+  useEffect(() => {
+    if (!sbWorkshopId || !sbProfile) return;
+    let cancelled = false;
+    setDataLoading(true);
+    (async () => {
+      const [tix, inv, exp, sup, tech, settingsRow] = await Promise.all([
+        fetchTickets(sbWorkshopId),
+        fetchInventory(sbWorkshopId),
+        fetchExpenses(sbWorkshopId),
+        fetchSuppliers(sbWorkshopId),
+        fetchTechnicians(sbWorkshopId),
+        fetchShopSettingsRow(sbWorkshopId),
+      ]);
+      if (cancelled) return;
+      setTickets(tix);
+      setInventory(inv);
+      setExpenses(exp);
+      setSuppliers(sup);
+      setTechnicians(tech);
+      const base: ShopSettings = {
+        ...initialShopSettings,
+        shopName: sbProfile.shopName || initialShopSettings.shopName,
+        shopPhone: sbProfile.phone || initialShopSettings.shopPhone,
+        countryId: sbProfile.countryId || 'SA',
+      };
+      setShopSettings(settingsRow ? rowToShopSettings(settingsRow, base) : base);
+      settingsHydratedForRef.current = sbWorkshopId;
+      setDataLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sbWorkshopId]);
+
   // Apply language direction (RTL/LTR) and theme colors
   useEffect(() => {
     const lang = shopSettings.language === 'en' ? 'en' : 'ar';
@@ -221,30 +463,45 @@ export default function Home() {
     }
   }, []);
 
-  // Save to LocalStorage
+  // Persistence: Supabase mode writes to the database; guest/landing mode
+  // keeps the previous localStorage behavior (demo data on this device only).
   useEffect(() => {
+    if (isSupabaseMode) return;
     localStorage.setItem('mobile_repair_tickets_v2', JSON.stringify(tickets));
-  }, [tickets]);
+  }, [tickets, isSupabaseMode]);
 
   useEffect(() => {
+    if (isSupabaseMode) return;
     localStorage.setItem('mobile_repair_inventory_v2', JSON.stringify(inventory));
-  }, [inventory]);
+  }, [inventory, isSupabaseMode]);
 
   useEffect(() => {
+    if (isSupabaseMode) return;
     localStorage.setItem('mobile_repair_expenses_v2', JSON.stringify(expenses));
-  }, [expenses]);
+  }, [expenses, isSupabaseMode]);
 
   useEffect(() => {
+    if (isSupabaseMode && sbProfile) {
+      if (settingsHydratedForRef.current !== sbProfile.id) return;
+      const timer = setTimeout(() => {
+        void saveShopSettingsRow(sbProfile.id, shopSettings).then((ok) => {
+          if (!ok) toast.error('تعذّر حفظ الإعدادات في قاعدة البيانات. ستتم إعادة المحاولة عند التعديل التالي.', { id: 'settings-save-error' });
+        });
+      }, 400);
+      return () => clearTimeout(timer);
+    }
     localStorage.setItem('mobile_repair_settings_v2', JSON.stringify(shopSettings));
-  }, [shopSettings]);
+  }, [shopSettings, isSupabaseMode, sbProfile]);
 
   useEffect(() => {
+    if (isSupabaseMode) return;
     localStorage.setItem('mobile_repair_suppliers_v2', JSON.stringify(suppliers));
-  }, [suppliers]);
+  }, [suppliers, isSupabaseMode]);
 
   useEffect(() => {
+    if (isSupabaseMode) return;
     localStorage.setItem('mobile_repair_technicians_v2', JSON.stringify(technicians));
-  }, [technicians]);
+  }, [technicians, isSupabaseMode]);
 
   // Modal states
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);
@@ -327,12 +584,41 @@ export default function Home() {
     setShopSettings(next);
   };
 
+  // Guest mode always reads the local demo data (never Supabase).
+  const loadLocalDemoData = () => {
+    const read = <T,>(key: string, fallback: T): T => {
+      try {
+        const saved = localStorage.getItem(key);
+        return saved ? (JSON.parse(saved) as T) : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    setTickets(read('mobile_repair_tickets_v2', initialTickets));
+    setInventory(read('mobile_repair_inventory_v2', initialInventory));
+    setExpenses(read('mobile_repair_expenses_v2', initialExpenses));
+    setShopSettings(read('mobile_repair_settings_v2', initialShopSettings));
+    setSuppliers(read('mobile_repair_suppliers_v2', initialSuppliers));
+    setTechnicians(read('mobile_repair_technicians_v2', initialTechnicians));
+  };
+
   const handleGuestLogin = () => {
+    loadLocalDemoData();
     setCurrentUser({ name: 'زائر', email: 'guest@demo.local', shopName: shopSettings.shopName, role: 'guest' });
     setActiveTab('dashboard');
     setSplitView(false);
     setMobileDetailsOpen(false);
   };
+
+  // Supabase sync helpers (no-ops in guest/landing mode).
+  const technicianNameById = (id?: string) => technicians.find((t) => t.id === id)?.name;
+  const replaceTempId = <T extends { id: string }>(
+    setter: React.Dispatch<React.SetStateAction<T[]>>,
+    tempId: string,
+    realId: string
+  ) => setter((prev) => prev.map((x) => (x.id === tempId ? { ...x, id: realId } : x)));
+  const dbSyncFailed = (what: string) =>
+    toast.error(`تعذّر حفظ ${what} في قاعدة البيانات. تحقق من الاتصال وحاول مجدداً.`, { id: `db-${what}` });
 
   const goCreateAccountFromGuest = () => {
     setGuestWarnOpen(false);
@@ -354,25 +640,29 @@ export default function Home() {
       const prevTicket = tickets.find((t) => t.id === ticketData.id);
       const becameReadyOnSave =
         !!prevTicket && ticketData.status === 'جاهز للتسليم' && prevTicket.status !== 'جاهز للتسليم';
-      setTickets(prev => prev.map(t => {
-        if (t.id === ticketData.id) {
-          const isDeliveredNow = ticketData.status === 'تم التسليم' && t.status !== 'تم التسليم';
-          const expiry = isDeliveredNow && ticketData.warrantyPeriod && ticketData.warrantyPeriod !== 'بدون ضمان'
-            ? calculateWarrantyExpiry(new Date(), ticketData.warrantyPeriod)
-            : (ticketData.warrantyExpiryDate || t.warrantyExpiryDate);
-
-          return {
-            ...t,
-            ...ticketData,
-            depositAmount: deposit,
-            remainingAmount: remaining,
-            warrantyExpiryDate: expiry,
-            updatedAt: new Date().toISOString(),
-            deliveredAt: isDeliveredNow ? new Date().toISOString() : t.deliveredAt,
-          };
-        }
-        return t;
-      }));
+      const updatedTicket: RepairItem = prevTicket
+        ? (() => {
+            const isDeliveredNow = ticketData.status === 'تم التسليم' && prevTicket.status !== 'تم التسليم';
+            const expiry = isDeliveredNow && ticketData.warrantyPeriod && ticketData.warrantyPeriod !== 'بدون ضمان'
+              ? calculateWarrantyExpiry(new Date(), ticketData.warrantyPeriod)
+              : (ticketData.warrantyExpiryDate || prevTicket.warrantyExpiryDate);
+            return {
+              ...prevTicket,
+              ...ticketData,
+              depositAmount: deposit,
+              remainingAmount: remaining,
+              warrantyExpiryDate: expiry,
+              updatedAt: new Date().toISOString(),
+              deliveredAt: isDeliveredNow ? new Date().toISOString() : prevTicket.deliveredAt,
+            } as RepairItem;
+          })()
+        : (ticketData as RepairItem);
+      setTickets(prev => prev.map(t => (t.id === ticketData.id ? updatedTicket : t)));
+      if (isSupabaseMode && sbProfile) {
+        void updateTicket(updatedTicket, sbProfile.id, technicianNameById(updatedTicket.technicianId)).then((row) => {
+          if (!row) dbSyncFailed('التذكرة');
+        });
+      }
       toast.success('تم تحديث بيانات التذكرة بنجاح');
       if (becameReadyOnSave && prevTicket) {
         openReadyWhatsApp({
@@ -413,6 +703,12 @@ export default function Home() {
         photos: ticketData.photos || [],
       };
       setTickets(prev => [newTicket, ...prev]);
+      if (isSupabaseMode && sbProfile) {
+        void insertTicket(newTicket, sbProfile.id, technicianNameById(newTicket.technicianId)).then((created) => {
+          if (created) replaceTempId(setTickets, newTicket.id, created.id);
+          else dbSyncFailed('التذكرة');
+        });
+      }
       toast.success(`تم إنشاء التذكرة بنجاح برقم ${newTicket.ticketNumber}`);
     }
   };
@@ -421,23 +717,29 @@ export default function Home() {
     if (guardGuestEdit()) return;
     const target = tickets.find((t) => t.id === ticketId);
     const becameReady = !!target && newStatus === 'جاهز للتسليم' && target.status !== 'جاهز للتسليم';
-    setTickets(prev => prev.map(t => {
-      if (t.id === ticketId) {
-        const isDeliveredNow = newStatus === 'تم التسليم' && t.status !== 'تم التسليم';
-        const expiry = isDeliveredNow && t.warrantyPeriod && t.warrantyPeriod !== 'بدون ضمان'
-          ? calculateWarrantyExpiry(new Date(), t.warrantyPeriod)
-          : t.warrantyExpiryDate;
-
-        return {
-          ...t,
-          status: newStatus,
-          warrantyExpiryDate: expiry,
-          updatedAt: new Date().toISOString(),
-          deliveredAt: isDeliveredNow ? new Date().toISOString() : t.deliveredAt,
-        };
+    const updatedTicket: RepairItem | null = target
+      ? (() => {
+          const isDeliveredNow = newStatus === 'تم التسليم' && target.status !== 'تم التسليم';
+          const expiry = isDeliveredNow && target.warrantyPeriod && target.warrantyPeriod !== 'بدون ضمان'
+            ? calculateWarrantyExpiry(new Date(), target.warrantyPeriod)
+            : target.warrantyExpiryDate;
+          return {
+            ...target,
+            status: newStatus,
+            warrantyExpiryDate: expiry,
+            updatedAt: new Date().toISOString(),
+            deliveredAt: isDeliveredNow ? new Date().toISOString() : target.deliveredAt,
+          };
+        })()
+      : null;
+    if (updatedTicket) {
+      setTickets(prev => prev.map(t => (t.id === ticketId ? updatedTicket : t)));
+      if (isSupabaseMode && sbProfile) {
+        void updateTicket(updatedTicket, sbProfile.id, technicianNameById(updatedTicket.technicianId)).then((row) => {
+          if (!row) dbSyncFailed('حالة التذكرة');
+        });
       }
-      return t;
-    }));
+    }
     toast.success(`تم تحديث حالة التذكرة إلى: ${newStatus}`);
     if (becameReady && target) {
       openReadyWhatsApp({ ...target, status: newStatus });
@@ -447,6 +749,9 @@ export default function Home() {
   const handleDeleteTicket = (ticketId: string) => {
     if (guardGuestEdit()) return;
     setTickets(prev => prev.filter(t => t.id !== ticketId));
+    if (isSupabaseMode) {
+      void deleteTicket(ticketId).then((ok) => { if (!ok) dbSyncFailed('حذف التذكرة'); });
+    }
     toast.success('تم حذف التذكرة بنجاح');
   };
 
@@ -454,12 +759,21 @@ export default function Home() {
     if (guardGuestEdit()) return;
     const newItem: InventoryItem = { id: 'INV-' + Date.now(), ...item };
     setInventory(prev => [newItem, ...prev]);
+    if (isSupabaseMode && sbProfile) {
+      void insertInventoryItem(item, sbProfile.id).then((created) => {
+        if (created) replaceTempId(setInventory, newItem.id, created.id);
+        else dbSyncFailed('قطعة الغيار');
+      });
+    }
     toast.success('تم إضافة قطعة الغيار للمخزون بنجاح');
   };
 
   const handleDeleteInventoryItem = (id: string) => {
     if (guardGuestEdit()) return;
     setInventory(prev => prev.filter(i => i.id !== id));
+    if (isSupabaseMode) {
+      void deleteInventoryItem(id).then((ok) => { if (!ok) dbSyncFailed('حذف القطعة'); });
+    }
     toast.success('تم حذف القطعة من المخزون');
   };
 
@@ -467,12 +781,21 @@ export default function Home() {
     if (guardGuestEdit()) return;
     const newExp: ExpenseItem = { id: 'EXP-' + Date.now(), ...expense };
     setExpenses(prev => [newExp, ...prev]);
+    if (isSupabaseMode && sbProfile) {
+      void insertExpense(expense, sbProfile.id).then((created) => {
+        if (created) replaceTempId(setExpenses, newExp.id, created.id);
+        else dbSyncFailed('المصروف');
+      });
+    }
     toast.success('تم تسجيل المصروف بنجاح');
   };
 
   const handleDeleteExpense = (id: string) => {
     if (guardGuestEdit()) return;
     setExpenses(prev => prev.filter(e => e.id !== id));
+    if (isSupabaseMode) {
+      void deleteExpense(id).then((ok) => { if (!ok) dbSyncFailed('حذف المصروف'); });
+    }
     toast.success('تم حذف المصروف');
   };
 
@@ -486,43 +809,54 @@ export default function Home() {
       remainingAmount: 0,
     };
     setSuppliers(prev => [...prev, newSupplier]);
+    if (isSupabaseMode && sbProfile) {
+      void insertSupplier(newSupplier, sbProfile.id).then((created) => {
+        if (created) replaceTempId(setSuppliers, newSupplier.id, created.id);
+        else dbSyncFailed('المورد');
+      });
+    }
     toast.success('تم إضافة المورد بنجاح');
   };
 
   const handleAddPurchase = (supplierId: string, amount: number, method: 'آجل' | 'نقداً') => {
     if (guardGuestEdit()) return;
-    setSuppliers(prev => prev.map(s => {
-      if (s.id === supplierId) {
-        return {
-          ...s,
-          purchaseAmount: s.purchaseAmount + amount,
-          remainingAmount: s.remainingAmount + amount,
-        };
-      }
-      return s;
-    }));
+    const current = suppliers.find((s) => s.id === supplierId);
+    if (!current) return;
+    const updated: Supplier = {
+      ...current,
+      purchaseAmount: current.purchaseAmount + amount,
+      remainingAmount: current.remainingAmount + amount,
+    };
+    setSuppliers(prev => prev.map(s => (s.id === supplierId ? updated : s)));
+    if (isSupabaseMode) {
+      void updateSupplier(updated).then((ok) => { if (!ok) dbSyncFailed('فاتورة الشراء'); });
+    }
     toast.success(`تم تسجيل فاتورة شراء ${amount} ${currencySymbol} من المورد`);
   };
 
   const handleRecordPayment = (supplierId: string, amount: number) => {
     if (guardGuestEdit()) return;
-    setSuppliers(prev => prev.map(s => {
-      if (s.id === supplierId) {
-        const paidAmount = s.paidAmount + amount;
-        return {
-          ...s,
-          paidAmount,
-          remainingAmount: Math.max(0, s.purchaseAmount - paidAmount),
-        };
-      }
-      return s;
-    }));
+    const current = suppliers.find((s) => s.id === supplierId);
+    if (!current) return;
+    const paidAmount = current.paidAmount + amount;
+    const updated: Supplier = {
+      ...current,
+      paidAmount,
+      remainingAmount: Math.max(0, current.purchaseAmount - paidAmount),
+    };
+    setSuppliers(prev => prev.map(s => (s.id === supplierId ? updated : s)));
+    if (isSupabaseMode) {
+      void updateSupplier(updated).then((ok) => { if (!ok) dbSyncFailed('دفعة المورد'); });
+    }
     toast.success(`تم تسجيل دفعة بقيمة ${amount} ${currencySymbol}`);
   };
 
   const handleDeleteSupplier = (id: string) => {
     if (guardGuestEdit()) return;
     setSuppliers(prev => prev.filter(s => s.id !== id));
+    if (isSupabaseMode) {
+      void deleteSupplier(id).then((ok) => { if (!ok) dbSyncFailed('حذف المورد'); });
+    }
     toast.success('تم حذف المورد');
   };
 
@@ -534,21 +868,51 @@ export default function Home() {
       id: 'TECH-' + Date.now(),
     };
     setTechnicians(prev => [...prev, newTech]);
+    if (isSupabaseMode && sbProfile) {
+      void insertTechnician(tech, sbProfile.id).then((created) => {
+        if (created) replaceTempId(setTechnicians, newTech.id, created.id);
+        else dbSyncFailed('الفني');
+      });
+    }
     toast.success('تم إضافة الفني بنجاح');
   };
 
   const handleDeleteTechnician = (id: string) => {
     if (guardGuestEdit()) return;
     setTechnicians(prev => prev.filter(t => t.id !== id));
+    if (isSupabaseMode) {
+      void deleteTechnician(id).then((ok) => { if (!ok) dbSyncFailed('حذف الفني'); });
+    }
     toast.success('تم حذف الفني');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    resolvedUserIdRef.current = null;
+    setSbProfile(null);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // session may already be gone - continue local cleanup
+    }
     localStorage.removeItem(AUTH_KEY);
     setCurrentUser(null);
+    setActiveTab('dashboard');
     setGuestWarnOpen(false);
     toast.success('تم تسجيل الخروج بنجاح');
   };
+
+  // While the Supabase session is being resolved, show a loading screen
+  // (except on the public tracking view, which loads on its own).
+  if (!authChecked && !forcePublicTracking) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4" dir="rtl">
+        <div className="text-center space-y-3">
+          <Loader2 className="w-10 h-10 animate-spin text-primary mx-auto" />
+          <p className="text-sm font-bold text-muted-foreground">جارٍ الاتصال بقاعدة البيانات وتحميل جلستك…</p>
+        </div>
+      </div>
+    );
+  }
 
   // If not logged in and not explicitly viewing tracking, show Landing Page
   if (!currentUser && activeTab !== 'tracking') {
@@ -567,7 +931,8 @@ export default function Home() {
           mode={authMode}
           onClose={() => setAuthModalOpen(false)}
           onLoginSuccess={(user) => {
-            setWorkshops(loadWorkshops());
+            // The Supabase auth-state listener resolves the workshop profile
+            // and loads its data; here we just enter the console.
             setCurrentUser(user);
             if (user.countryId) setShopSettings((prev) => ({ ...prev, countryId: user.countryId }));
             setActiveTab('dashboard');
@@ -585,8 +950,11 @@ export default function Home() {
   if ((!currentUser || forcePublicTracking) && activeTab === 'tracking') {
     const pubIsEn = shopSettings.language === 'en';
     const pubIsDark = getThemePreset(shopSettings.themePreset).dark;
-    const pubShopWhatsApp = shopSettings.shopPhone
-      ? normalizePhoneForWhatsApp(shopSettings.shopPhone, shopSettings.countryId)
+    const pubShopName = publicShopInfo?.shopName || shopSettings.shopName;
+    const pubShopPhone = publicShopInfo?.shopPhone || shopSettings.shopPhone;
+    const pubShopAddress = publicShopInfo?.shopAddress || shopSettings.shopAddress;
+    const pubShopWhatsApp = pubShopPhone
+      ? normalizePhoneForWhatsApp(pubShopPhone, publicShopInfo?.countryId || shopSettings.countryId)
       : '';
     return (
       <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
@@ -600,7 +968,7 @@ export default function Home() {
             </div>
             <div className="min-w-0">
               <h1 className="font-extrabold text-base sm:text-lg leading-tight truncate text-foreground">
-                {shopSettings.shopName}
+                {pubShopName}
               </h1>
               <p className="text-[11px] text-muted-foreground">{pubIsEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}</p>
             </div>
@@ -627,16 +995,24 @@ export default function Home() {
         </header>
         <main className="flex-1 p-6 max-w-4xl mx-auto w-full">
           <TrackingTab
-            tickets={tickets}
-            shopSettings={shopSettings}
+            tickets={[]}
+            shopSettings={{
+              ...shopSettings,
+              shopName: pubShopName,
+              shopPhone: pubShopPhone,
+              shopAddress: pubShopAddress,
+              countryId: publicShopInfo?.countryId || shopSettings.countryId,
+            }}
             initialQuery={trackingInitialQuery}
+            onSearchTicket={async (q) => searchPublicTickets(q)}
+            onFoundShopInfo={setPublicShopInfo}
           />
         </main>
         <footer className="p-5 text-center border-t border-border space-y-3">
           <div className="text-[11px] text-muted-foreground space-y-1">
-            {shopSettings.shopAddress ? <p>{shopSettings.shopAddress}</p> : null}
-            {shopSettings.shopPhone ? (
-              <p dir="ltr" className="font-mono">{shopSettings.shopPhone}</p>
+            {pubShopAddress ? <p>{pubShopAddress}</p> : null}
+            {pubShopPhone ? (
+              <p dir="ltr" className="font-mono">{pubShopPhone}</p>
             ) : null}
           </div>
           {pubShopWhatsApp ? (
@@ -696,7 +1072,7 @@ export default function Home() {
               <p className="text-sm text-muted-foreground leading-relaxed">{gateMessage}</p>
             </div>
             <a
-              href={`https://wa.me/${getPlatformSupportPhone()}?text=${waText}`}
+              href={`https://wa.me/${supportPhone}?text=${waText}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-98"
@@ -841,6 +1217,7 @@ export default function Home() {
           onUpdateWorkshops={handleUpdateWorkshops}
           superAdminProfile={superAdminProfile}
           onSaveSuperAdminProfile={handleSaveSuperAdminProfile}
+          verifyCurrentPassword={isSupabaseMode ? handleVerifySuperAdminPassword : undefined}
         />
       )}
     </>
@@ -864,6 +1241,15 @@ export default function Home() {
         onCloseSplit={() => setSplitView(false)}
         isSuperAdmin={isSuperAdmin}
       />
+
+      {isSupabaseMode && dataLoading && (
+        <div className="bg-primary/10 border-b border-primary/20">
+          <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
+            <p className="text-xs sm:text-sm font-bold text-primary">جارٍ تحميل بيانات ورشتك من قاعدة البيانات…</p>
+          </div>
+        </div>
+      )}
 
       {isGuest && (
         <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900">

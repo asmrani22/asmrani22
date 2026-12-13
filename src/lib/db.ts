@@ -1,0 +1,705 @@
+/**
+ * Supabase data layer.
+ * - Workshops + tickets + inventory + expenses + suppliers + technicians +
+ *   shop settings all live in Supabase, scoped by workshop_id.
+ * - Guest (demo) mode never touches Supabase: it stays on local demo data.
+ * - Writes strip unknown columns on the fly, so the app keeps working even
+ *   before/after parts of supabase/schema.sql are applied.
+ */
+import { supabase } from './supabase';
+import { getCountry } from './countries';
+import { addDaysISO, WorkshopAccount, WorkshopStatus } from './platform';
+import { ExpenseItem, InventoryItem, RepairItem, RepairStatus, ShopSettings, Supplier, Technician } from '@/types/repair';
+
+type Row = Record<string, unknown>;
+
+export const PENDING_WORKSHOP_KEY = 'mobile_repair_pending_workshop_v1';
+export const DEFAULT_SUPPORT_PHONE = '966500000000';
+
+export interface WorkshopProfile extends WorkshopAccount {
+  userId: string | null;
+  role: string; // 'workshop' | 'super_admin'
+  whatsapp: string;
+  currencyCode: string;
+}
+
+export interface PendingWorkshopRegistration {
+  userId?: string;
+  ownerName: string;
+  shopName: string;
+  email: string;
+  phone: string;
+  countryId: string;
+}
+
+export interface PublicTicketSearchResult {
+  tickets: RepairItem[];
+  shopName?: string;
+  shopPhone?: string;
+  shopAddress?: string;
+  countryId?: string;
+}
+
+// ---------------- helpers ----------------
+
+function str(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (v === null || v === undefined) return '';
+  return String(v);
+}
+
+function num(v: unknown): number {
+  const n = typeof v === 'number' ? v : parseFloat(str(v));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function stripUndefined(obj: Row): Row {
+  const out: Row = {};
+  Object.entries(obj).forEach(([k, v]) => {
+    if (v !== undefined) out[k] = v;
+  });
+  return out;
+}
+
+/** Extracts a missing column name from a PostgREST/Postgres error message. */
+function extractMissingColumn(error: { message?: string; details?: unknown } | null): string | null {
+  const msg = `${error?.message || ''} ${typeof error?.details === 'string' ? error.details : ''}`;
+  const patterns = [
+    /'([a-zA-Z_][a-zA-Z0-9_]*)' column/,
+    /column [a-zA-Z0-9_.]*?\.?([a-zA-Z_][a-zA-Z0-9_]*) does not exist/,
+    /Could not find the '([a-zA-Z_][a-zA-Z0-9_]*)'/,
+  ];
+  for (const p of patterns) {
+    const m = msg.match(p);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+async function insertRow(table: string, payload: Row): Promise<Row | null> {
+  const current = stripUndefined({ ...payload });
+  for (let i = 0; i < 30; i++) {
+    const res = await supabase.from(table).insert(current).select().single();
+    if (!res.error) return res.data as Row;
+    const col = extractMissingColumn(res.error);
+    if (col && col in current) {
+      delete current[col];
+      continue;
+    }
+    console.error(`[db] insert into ${table} failed:`, res.error.message);
+    return null;
+  }
+  return null;
+}
+
+async function updateRowById(table: string, id: string, payload: Row): Promise<Row | null> {
+  const current = stripUndefined({ ...payload });
+  for (let i = 0; i < 30; i++) {
+    const res = await supabase.from(table).update(current).eq('id', id).select().maybeSingle();
+    if (!res.error) return res.data as Row | null;
+    const col = extractMissingColumn(res.error);
+    if (col && col in current) {
+      delete current[col];
+      continue;
+    }
+    console.error(`[db] update ${table} failed:`, res.error.message);
+    return null;
+  }
+  return null;
+}
+
+async function upsertRow(table: string, payload: Row, onConflict: string): Promise<Row | null> {
+  const current = stripUndefined({ ...payload });
+  for (let i = 0; i < 30; i++) {
+    const res = await supabase.from(table).upsert(current, { onConflict }).select().maybeSingle();
+    if (!res.error) return res.data as Row | null;
+    const col = extractMissingColumn(res.error);
+    if (col && col in current) {
+      delete current[col];
+      continue;
+    }
+    console.error(`[db] upsert into ${table} failed:`, res.error.message);
+    return null;
+  }
+  return null;
+}
+
+async function deleteRowById(table: string, id: string): Promise<boolean> {
+  const res = await supabase.from(table).delete().eq('id', id);
+  if (res.error) {
+    console.error(`[db] delete from ${table} failed:`, res.error.message);
+    return false;
+  }
+  return true;
+}
+
+// ---------------- workshops ----------------
+
+export function rowToWorkshopProfile(row: Row): WorkshopProfile {
+  const ownerName = str(row.owner_name);
+  const status = (str(row.status) || 'pending') as WorkshopStatus;
+  return {
+    id: str(row.id),
+    userId: row.user_id ? str(row.user_id) : null,
+    ownerName,
+    shopName: str(row.shop_name) || ownerName,
+    email: str(row.email).toLowerCase(),
+    password: '',
+    phone: str(row.phone),
+    whatsapp: str(row.whatsapp) || str(row.phone),
+    countryId: str(row.country) || 'SA',
+    currencyCode: str(row.currency),
+    role: str(row.role) || 'workshop',
+    status: status === 'active' || status === 'suspended' ? status : 'pending',
+    createdAt: str(row.created_at),
+    subscriptionEndsAt: row.subscription_end ? str(row.subscription_end) : null,
+    planLabel: str(row.plan_label) || '—',
+  };
+}
+
+export async function fetchWorkshopByUserId(userId: string): Promise<WorkshopProfile | null> {
+  const res = await supabase.from('workshops').select('*').eq('user_id', userId).maybeSingle();
+  if (res.error) {
+    console.error('[db] fetchWorkshopByUserId failed:', res.error.message);
+    return null;
+  }
+  return res.data ? rowToWorkshopProfile(res.data as Row) : null;
+}
+
+export async function fetchWorkshopById(id: string): Promise<WorkshopProfile | null> {
+  const res = await supabase.from('workshops').select('*').eq('id', id).maybeSingle();
+  if (res.error) {
+    console.error('[db] fetchWorkshopById failed:', res.error.message);
+    return null;
+  }
+  return res.data ? rowToWorkshopProfile(res.data as Row) : null;
+}
+
+export async function fetchWorkshopByEmail(email: string): Promise<WorkshopProfile | null> {
+  const res = await supabase
+    .from('workshops')
+    .select('*')
+    .eq('email', email.trim().toLowerCase())
+    .maybeSingle();
+  if (res.error) {
+    console.error('[db] fetchWorkshopByEmail failed:', res.error.message);
+    return null;
+  }
+  return res.data ? rowToWorkshopProfile(res.data as Row) : null;
+}
+
+export async function fetchAllWorkshops(): Promise<WorkshopProfile[]> {
+  const res = await supabase.from('workshops').select('*').order('created_at', { ascending: false });
+  if (res.error) {
+    console.error('[db] fetchAllWorkshops failed:', res.error.message);
+    return [];
+  }
+  return ((res.data as Row[]) || []).map(rowToWorkshopProfile);
+}
+
+export async function createWorkshopForUser(
+  data: PendingWorkshopRegistration & { userId: string }
+): Promise<WorkshopProfile | null> {
+  const row = await insertRow('workshops', {
+    user_id: data.userId,
+    owner_name: data.ownerName.trim(),
+    shop_name: data.shopName.trim(),
+    email: data.email.trim().toLowerCase(),
+    phone: data.phone?.trim() || '',
+    whatsapp: (data.phone?.trim() || '').replace(/[^0-9]/g, ''),
+    country: data.countryId || 'SA',
+    currency: getCountry(data.countryId).currencyCode,
+    role: 'workshop',
+    status: 'pending',
+    subscription_end: addDaysISO(7),
+    plan_label: 'تجريبي 7 أيام',
+  });
+  return row ? rowToWorkshopProfile(row) : null;
+}
+
+export async function updateWorkshopById(id: string, account: WorkshopAccount): Promise<boolean> {
+  const row = await updateRowById('workshops', id, {
+    owner_name: account.ownerName,
+    shop_name: account.shopName,
+    email: account.email,
+    phone: account.phone,
+    whatsapp: (account.phone || '').replace(/[^0-9]/g, ''),
+    country: account.countryId,
+    currency: getCountry(account.countryId).currencyCode,
+    status: account.status,
+    subscription_end: account.subscriptionEndsAt,
+    plan_label: account.planLabel,
+  });
+  return !!row;
+}
+
+/** Adopts an orphan workshop row (user_id is null) for the signed-in auth user. */
+export async function claimWorkshopRow(workshopId: string, userId: string): Promise<void> {
+  await supabase.from('workshops').update({ user_id: userId }).eq('id', workshopId);
+}
+
+// ---------------- pending registration (email-confirmation flows) ----------------
+
+export function savePendingRegistration(data: PendingWorkshopRegistration): void {
+  try {
+    localStorage.setItem(PENDING_WORKSHOP_KEY, JSON.stringify(data));
+  } catch {
+    // storage unavailable - ignore
+  }
+}
+
+export function loadPendingRegistration(): PendingWorkshopRegistration | null {
+  try {
+    const raw = localStorage.getItem(PENDING_WORKSHOP_KEY);
+    return raw ? (JSON.parse(raw) as PendingWorkshopRegistration) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingRegistration(): void {
+  try {
+    localStorage.removeItem(PENDING_WORKSHOP_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Resolves the workshop profile for an authenticated Supabase user:
+ * by user_id, else by email (adopting the row), else completes a pending
+ * registration saved during sign-up (when email confirmation delayed it).
+ */
+export async function resolveWorkshopForUser(user: {
+  id: string;
+  email?: string;
+}): Promise<WorkshopProfile | null> {
+  let profile = await fetchWorkshopByUserId(user.id);
+  if (profile) return profile;
+
+  const email = (user.email || '').trim().toLowerCase();
+  if (email) {
+    const byEmail = await fetchWorkshopByEmail(email);
+    if (byEmail) {
+      if (!byEmail.userId) await claimWorkshopRow(byEmail.id, user.id);
+      return { ...byEmail, userId: user.id };
+    }
+  }
+
+  const pending = loadPendingRegistration();
+  if (pending && pending.email.trim().toLowerCase() === email) {
+    const created = await createWorkshopForUser({ ...pending, userId: user.id });
+    if (created) {
+      clearPendingRegistration();
+      return created;
+    }
+  }
+  return null;
+}
+
+// ---------------- platform settings ----------------
+
+export async function fetchPlatformSupportPhone(): Promise<string> {
+  try {
+    const res = await supabase
+      .from('platform_settings')
+      .select('value')
+      .eq('key', 'support_whatsapp')
+      .maybeSingle();
+    const digits = str((res.data as Row | null)?.value).replace(/[^0-9]/g, '');
+    if (digits) return digits;
+  } catch {
+    // fall through to defaults
+  }
+  return DEFAULT_SUPPORT_PHONE;
+}
+
+export async function savePlatformSupportPhone(phone: string): Promise<void> {
+  const digits = phone.replace(/[^0-9]/g, '') || DEFAULT_SUPPORT_PHONE;
+  await upsertRow('platform_settings', { key: 'support_whatsapp', value: digits }, 'key');
+}
+
+// ---------------- tickets ----------------
+
+export function rowToTicket(row: Row): RepairItem {
+  const expectedCost = num(row.expected_cost ?? row.total_cost);
+  const depositAmount = num(row.paid_amount ?? row.deposit_amount);
+  let photos: string[] = [];
+  if (Array.isArray(row.photos)) photos = (row.photos as unknown[]).map((p) => str(p)).filter(Boolean);
+  else if (typeof row.photos === 'string' && row.photos) {
+    try {
+      const parsed = JSON.parse(row.photos);
+      if (Array.isArray(parsed)) photos = parsed.map((p) => str(p)).filter(Boolean);
+    } catch {
+      photos = [];
+    }
+  }
+  const createdAt = str(row.created_at);
+  return {
+    id: str(row.id),
+    ticketNumber: str(row.ticket_number),
+    customerName: str(row.customer_name),
+    customerPhone: str(row.customer_phone),
+    deviceBrand: str(row.device_brand),
+    deviceModel: str(row.device_model),
+    faultDescription: str(row.issue_description),
+    expectedCost,
+    sparePartsCost: num(row.parts_cost),
+    technicianNotes: str(row.notes),
+    status: (str(row.status) || 'قيد الفحص') as RepairStatus,
+    createdAt,
+    updatedAt: str(row.updated_at) || createdAt,
+    deliveredAt: row.delivered_at ? str(row.delivered_at) : undefined,
+    batteryLevel: row.battery_level ? str(row.battery_level) : undefined,
+    imei: row.imei ? str(row.imei) : undefined,
+    conditionChecklist: (row.condition_checklist as RepairItem['conditionChecklist']) || undefined,
+    depositAmount,
+    remainingAmount: row.remaining_amount !== null && row.remaining_amount !== undefined ? num(row.remaining_amount) : Math.max(0, expectedCost - depositAmount),
+    devicePasscode: row.device_passcode ? str(row.device_passcode) : undefined,
+    photos,
+    warrantyPeriod: (row.warranty_period as RepairItem['warrantyPeriod']) || undefined,
+    warrantyExpiryDate: row.warranty_expiry_date ? str(row.warranty_expiry_date).slice(0, 10) : undefined,
+    technicianId: row.technician_id ? str(row.technician_id) : undefined,
+  };
+}
+
+export function ticketToRow(
+  ticket: RepairItem,
+  workshopId: string,
+  technicianName?: string
+): Row {
+  return stripUndefined({
+    workshop_id: workshopId,
+    ticket_number: ticket.ticketNumber,
+    customer_name: ticket.customerName,
+    customer_phone: ticket.customerPhone,
+    device_brand: ticket.deviceBrand || '',
+    device_model: ticket.deviceModel || '',
+    device_passcode: ticket.devicePasscode || null,
+    issue_description: ticket.faultDescription || '',
+    expected_cost: ticket.expectedCost || 0,
+    total_cost: ticket.expectedCost || 0,
+    deposit_amount: ticket.depositAmount || 0,
+    paid_amount: ticket.depositAmount || 0,
+    remaining_amount: ticket.remainingAmount ?? Math.max(0, (ticket.expectedCost || 0) - (ticket.depositAmount || 0)),
+    parts_cost: ticket.sparePartsCost || 0,
+    notes: ticket.technicianNotes || '',
+    technician_id: ticket.technicianId || null,
+    technician_name: technicianName || '',
+    status: ticket.status,
+    battery_level: ticket.batteryLevel || null,
+    imei: ticket.imei || null,
+    condition_checklist: ticket.conditionChecklist || null,
+    photos: ticket.photos || [],
+    warranty_period: ticket.warrantyPeriod || null,
+    warranty_expiry_date: ticket.warrantyExpiryDate ? ticket.warrantyExpiryDate.slice(0, 10) : null,
+    delivered_at: ticket.deliveredAt || null,
+    updated_at: new Date().toISOString(),
+  });
+}
+
+export async function fetchTickets(workshopId: string): Promise<RepairItem[]> {
+  const res = await supabase
+    .from('tickets')
+    .select('*')
+    .eq('workshop_id', workshopId)
+    .order('created_at', { ascending: false });
+  if (res.error) {
+    console.error('[db] fetchTickets failed:', res.error.message);
+    return [];
+  }
+  return ((res.data as Row[]) || []).map(rowToTicket);
+}
+
+export async function insertTicket(
+  ticket: RepairItem,
+  workshopId: string,
+  technicianName?: string
+): Promise<RepairItem | null> {
+  const row = await insertRow('tickets', ticketToRow(ticket, workshopId, technicianName));
+  return row ? rowToTicket(row) : null;
+}
+
+export async function updateTicket(
+  ticket: RepairItem,
+  workshopId: string,
+  technicianName?: string
+): Promise<RepairItem | null> {
+  const row = await updateRowById('tickets', ticket.id, ticketToRow(ticket, workshopId, technicianName));
+  return row ? rowToTicket(row) : null;
+}
+
+export async function deleteTicket(id: string): Promise<boolean> {
+  return deleteRowById('tickets', id);
+}
+
+// ---------------- public customer tracking ----------------
+
+/**
+ * Searches a ticket by ticket number (or phone / IMEI) without any login.
+ * Prefers the ticket_tracking_view (never exposes parts_cost or notes);
+ * falls back to a safe explicit column list on the tickets table.
+ */
+export async function searchPublicTickets(query: string): Promise<PublicTicketSearchResult> {
+  const q = query.trim().replace(/^#/, '').replace(/[,()]/g, '');
+  if (!q) return { tickets: [] };
+
+  const orFilter = `ticket_number.eq.${q},customer_phone.eq.${q},imei.eq.${q}`;
+
+  // 1) Public view (safe columns only).
+  const viewRes = await supabase
+    .from('ticket_tracking_view')
+    .select('*')
+    .or(orFilter)
+    .order('created_at', { ascending: false })
+    .limit(5);
+  if (!viewRes.error && viewRes.data && viewRes.data.length > 0) {
+    const rows = viewRes.data as Row[];
+    const first = rows[0];
+    return {
+      tickets: rows.map((r) => ({ ...rowToTicket(r), sparePartsCost: 0, technicianNotes: '' })),
+      shopName: first.shop_name ? str(first.shop_name) : undefined,
+      shopPhone: first.shop_phone ? str(first.shop_phone) : undefined,
+      shopAddress: first.shop_address ? str(first.shop_address) : undefined,
+      countryId: first.shop_country ? str(first.shop_country) : undefined,
+    };
+  }
+
+  // 2) Fallback: tickets table with an explicit safe column list (progressively
+  //    trimmed if some column does not exist yet in the deployed schema).
+  const safeCols = [
+    'id', 'ticket_number', 'customer_name', 'customer_phone', 'device_brand', 'device_model',
+    'issue_description', 'status', 'total_cost', 'expected_cost', 'paid_amount', 'deposit_amount',
+    'remaining_amount', 'photos', 'imei', 'warranty_period', 'warranty_expiry_date', 'created_at',
+  ];
+  let cols = [...safeCols];
+  for (let i = 0; i < 20; i++) {
+    const res = await supabase
+      .from('tickets')
+      .select(cols.join(','))
+      .or(orFilter)
+      .order('created_at', { ascending: false })
+      .limit(5);
+    if (!res.error) {
+      return { tickets: (((res.data as unknown) as Row[]) || []).map((r) => ({ ...rowToTicket(r), sparePartsCost: 0, technicianNotes: '' })) };
+    }
+    const col = extractMissingColumn(res.error);
+    if (col && cols.includes(col)) {
+      cols = cols.filter((c) => c !== col);
+      continue;
+    }
+    console.error('[db] public ticket search failed:', res.error.message);
+    return { tickets: [] };
+  }
+  return { tickets: [] };
+}
+
+// ---------------- inventory ----------------
+
+export function rowToInventoryItem(row: Row): InventoryItem {
+  return {
+    id: str(row.id),
+    partName: str(row.part_name),
+    category: str(row.category),
+    quantity: num(row.quantity),
+    purchasePrice: num(row.purchase_price),
+    sellingPrice: num(row.selling_price),
+    minStock: num(row.min_stock),
+  };
+}
+
+export async function fetchInventory(workshopId: string): Promise<InventoryItem[]> {
+  const res = await supabase.from('inventory').select('*').eq('workshop_id', workshopId).order('created_at', { ascending: false });
+  if (res.error) {
+    console.error('[db] fetchInventory failed:', res.error.message);
+    return [];
+  }
+  return ((res.data as Row[]) || []).map(rowToInventoryItem);
+}
+
+export async function insertInventoryItem(item: Omit<InventoryItem, 'id'>, workshopId: string): Promise<InventoryItem | null> {
+  const row = await insertRow('inventory', {
+    workshop_id: workshopId,
+    part_name: item.partName,
+    category: item.category,
+    quantity: item.quantity,
+    purchase_price: item.purchasePrice,
+    selling_price: item.sellingPrice,
+    min_stock: item.minStock,
+  });
+  return row ? rowToInventoryItem(row) : null;
+}
+
+export async function deleteInventoryItem(id: string): Promise<boolean> {
+  return deleteRowById('inventory', id);
+}
+
+// ---------------- expenses ----------------
+
+export function rowToExpense(row: Row): ExpenseItem {
+  return {
+    id: str(row.id),
+    title: str(row.title),
+    amount: num(row.amount),
+    category: str(row.category),
+    date: str(row.date).slice(0, 10),
+  };
+}
+
+export async function fetchExpenses(workshopId: string): Promise<ExpenseItem[]> {
+  const res = await supabase.from('expenses').select('*').eq('workshop_id', workshopId).order('created_at', { ascending: false });
+  if (res.error) {
+    console.error('[db] fetchExpenses failed:', res.error.message);
+    return [];
+  }
+  return ((res.data as Row[]) || []).map(rowToExpense);
+}
+
+export async function insertExpense(expense: Omit<ExpenseItem, 'id'>, workshopId: string): Promise<ExpenseItem | null> {
+  const row = await insertRow('expenses', {
+    workshop_id: workshopId,
+    title: expense.title,
+    amount: expense.amount,
+    category: expense.category,
+    date: expense.date ? expense.date.slice(0, 10) : new Date().toISOString().slice(0, 10),
+  });
+  return row ? rowToExpense(row) : null;
+}
+
+export async function deleteExpense(id: string): Promise<boolean> {
+  return deleteRowById('expenses', id);
+}
+
+// ---------------- suppliers ----------------
+
+export function rowToSupplier(row: Row): Supplier {
+  const purchaseAmount = num(row.purchase_amount);
+  const paidAmount = num(row.paid_amount);
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    phone: str(row.phone),
+    purchaseAmount,
+    paidAmount,
+    remainingAmount: row.remaining_amount !== null && row.remaining_amount !== undefined ? num(row.remaining_amount) : Math.max(0, purchaseAmount - paidAmount),
+  };
+}
+
+export async function fetchSuppliers(workshopId: string): Promise<Supplier[]> {
+  const res = await supabase.from('suppliers').select('*').eq('workshop_id', workshopId).order('created_at', { ascending: true });
+  if (res.error) {
+    console.error('[db] fetchSuppliers failed:', res.error.message);
+    return [];
+  }
+  return ((res.data as Row[]) || []).map(rowToSupplier);
+}
+
+export async function insertSupplier(supplier: Omit<Supplier, 'id'>, workshopId: string): Promise<Supplier | null> {
+  const row = await insertRow('suppliers', {
+    workshop_id: workshopId,
+    name: supplier.name,
+    phone: supplier.phone,
+    purchase_amount: supplier.purchaseAmount || 0,
+    paid_amount: supplier.paidAmount || 0,
+    remaining_amount: supplier.remainingAmount || 0,
+  });
+  return row ? rowToSupplier(row) : null;
+}
+
+export async function updateSupplier(supplier: Supplier): Promise<boolean> {
+  const row = await updateRowById('suppliers', supplier.id, {
+    name: supplier.name,
+    phone: supplier.phone,
+    purchase_amount: supplier.purchaseAmount,
+    paid_amount: supplier.paidAmount,
+    remaining_amount: supplier.remainingAmount,
+  });
+  return !!row;
+}
+
+export async function deleteSupplier(id: string): Promise<boolean> {
+  return deleteRowById('suppliers', id);
+}
+
+// ---------------- technicians ----------------
+
+export function rowToTechnician(row: Row): Technician {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    commissionPercent: num(row.commission_percent),
+  };
+}
+
+export async function fetchTechnicians(workshopId: string): Promise<Technician[]> {
+  const res = await supabase.from('technicians').select('*').eq('workshop_id', workshopId).order('created_at', { ascending: true });
+  if (res.error) {
+    console.error('[db] fetchTechnicians failed:', res.error.message);
+    return [];
+  }
+  return ((res.data as Row[]) || []).map(rowToTechnician);
+}
+
+export async function insertTechnician(tech: Omit<Technician, 'id'>, workshopId: string): Promise<Technician | null> {
+  const row = await insertRow('technicians', {
+    workshop_id: workshopId,
+    name: tech.name,
+    commission_percent: tech.commissionPercent,
+  });
+  return row ? rowToTechnician(row) : null;
+}
+
+export async function deleteTechnician(id: string): Promise<boolean> {
+  return deleteRowById('technicians', id);
+}
+
+// ---------------- shop settings ----------------
+
+export function rowToShopSettings(row: Row, base: ShopSettings): ShopSettings {
+  return {
+    ...base,
+    shopName: str(row.shop_name) || base.shopName,
+    shopPhone: str(row.shop_phone) || base.shopPhone,
+    shopAddress: str(row.shop_address) || base.shopAddress,
+    taxNumber: row.tax_number ? str(row.tax_number) : base.taxNumber,
+    receiptNote: str(row.receipt_note) || base.receiptNote,
+    countryId: str(row.country_id) || base.countryId,
+    language: str(row.language) === 'en' ? 'en' : base.language === 'en' ? 'en' : 'ar',
+    themePreset: str(row.theme_preset) || base.themePreset,
+    customBackground: str(row.custom_background) || base.customBackground,
+    customAccent: str(row.custom_accent) || base.customAccent,
+    weatherCity: str(row.weather_city) || base.weatherCity,
+  };
+}
+
+export async function fetchShopSettingsRow(workshopId: string): Promise<Row | null> {
+  const res = await supabase.from('shop_settings').select('*').eq('workshop_id', workshopId).maybeSingle();
+  if (res.error) {
+    console.error('[db] fetchShopSettingsRow failed:', res.error.message);
+    return null;
+  }
+  return (res.data as Row) || null;
+}
+
+export async function saveShopSettingsRow(workshopId: string, settings: ShopSettings): Promise<boolean> {
+  const row = await upsertRow(
+    'shop_settings',
+    {
+      workshop_id: workshopId,
+      shop_name: settings.shopName,
+      shop_phone: settings.shopPhone,
+      shop_address: settings.shopAddress,
+      tax_number: settings.taxNumber || null,
+      receipt_note: settings.receiptNote,
+      country_id: settings.countryId || 'SA',
+      language: settings.language || 'ar',
+      theme_preset: settings.themePreset || null,
+      custom_background: settings.customBackground || null,
+      custom_accent: settings.customAccent || null,
+      weather_city: settings.weatherCity || null,
+      updated_at: new Date().toISOString(),
+    },
+    'workshop_id'
+  );
+  return !!row;
+}

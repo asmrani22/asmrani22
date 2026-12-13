@@ -34,7 +34,9 @@ interface SuperAdminPanelProps {
   workshops: WorkshopAccount[];
   onUpdateWorkshops: (next: WorkshopAccount[]) => void;
   superAdminProfile: SuperAdminProfile;
-  onSaveSuperAdminProfile: (profile: SuperAdminProfile) => void;
+  onSaveSuperAdminProfile: (profile: SuperAdminProfile) => void | Promise<boolean>;
+  /** Supabase mode: verifies the current password against Supabase Auth instead of local storage. */
+  verifyCurrentPassword?: (password: string) => Promise<boolean>;
 }
 
 function formatDate(iso: string | null): string {
@@ -54,7 +56,7 @@ function remainingDays(iso: string | null): number | null {
   return diff;
 }
 
-export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdminProfile, onSaveSuperAdminProfile }: SuperAdminPanelProps) {
+export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdminProfile, onSaveSuperAdminProfile, verifyCurrentPassword }: SuperAdminPanelProps) {
   const [search, setSearch] = useState('');
 
   // Super admin profile & security form state
@@ -67,6 +69,7 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     setProfileName(superAdminProfile.name);
@@ -74,7 +77,7 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
     setSupportPhone(superAdminProfile.supportPhone);
   }, [superAdminProfile]);
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const name = profileName.trim();
     const email = profileEmail.trim().toLowerCase();
     const phone = supportPhone.trim();
@@ -104,7 +107,10 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
         toast.error('يرجى ملء جميع حقول تغيير كلمة المرور (الحالية، الجديدة، والتأكيد)');
         return;
       }
-      if (currentPassword !== superAdminProfile.password) {
+      const currentOk = verifyCurrentPassword
+        ? await verifyCurrentPassword(currentPassword)
+        : currentPassword === superAdminProfile.password;
+      if (!currentOk) {
         toast.error('كلمة المرور الحالية غير صحيحة');
         return;
       }
@@ -123,12 +129,18 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
       nextPassword = newPassword;
     }
 
-    onSaveSuperAdminProfile({
-      name,
-      email,
-      supportPhone: phone,
-      password: nextPassword,
-    });
+    setSavingProfile(true);
+    try {
+      const saved = await onSaveSuperAdminProfile({
+        name,
+        email,
+        supportPhone: phone,
+        password: nextPassword,
+      });
+      if (saved === false) return;
+    } finally {
+      setSavingProfile(false);
+    }
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
@@ -444,11 +456,12 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
         <div className="flex justify-end pt-1">
           <button
             type="button"
-            onClick={handleSaveProfile}
-            className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white px-6 py-3 rounded-2xl font-bold text-sm shadow-lg shadow-rose-600/25 transition-all active:scale-98"
+            onClick={() => void handleSaveProfile()}
+            disabled={savingProfile}
+            className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white px-6 py-3 rounded-2xl font-bold text-sm shadow-lg shadow-rose-600/25 transition-all active:scale-98 disabled:opacity-60 disabled:pointer-events-none"
           >
             <Save className="w-4 h-4" />
-            حفظ بيانات الإدارة
+            {savingProfile ? 'جارٍ الحفظ…' : 'حفظ بيانات الإدارة'}
           </button>
         </div>
       </div>

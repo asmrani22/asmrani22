@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import TrackingTab from '@/components/TrackingTab';
+import TrackingTab, { PublicShopInfo } from '@/components/TrackingTab';
 import { AppSettingsProvider } from '@/lib/AppSettingsContext';
-import { RepairItem, ShopSettings } from '@/types/repair';
-import { initialTickets, initialShopSettings } from '@/data/initialData';
+import { ShopSettings } from '@/types/repair';
+import { initialShopSettings } from '@/data/initialData';
+import { searchPublicTickets } from '@/lib/db';
 import { applyThemeVars, getThemePreset } from '@/lib/theme';
 import { normalizePhoneForWhatsApp } from '@/lib/countries';
 import { Wrench, Sun, Moon, Globe, MessageCircle } from 'lucide-react';
@@ -14,19 +15,28 @@ import { Toaster } from 'sonner';
  * Public customer tracking page (/track).
  * - Fully public: no login required.
  * - Supports auto-search via URL: /track?track=REP-1001 (or ?code=REP-1001).
- * - Reads shared localStorage data (tickets + shop settings) from the same origin.
+ * - Ticket data is fetched live from Supabase by ticket number
+ *   (the ticket_tracking_view never exposes parts_cost or notes).
+ * - Theme/language preferences stay in this browser's localStorage.
  */
 export default function TrackPage() {
-  const [tickets, setTickets] = useState<RepairItem[]>(initialTickets);
   const [shopSettings, setShopSettings] = useState<ShopSettings>(initialShopSettings);
+  const [shopInfo, setShopInfo] = useState<PublicShopInfo>({});
   const [initialQuery, setInitialQuery] = useState('');
 
   useEffect(() => {
     try {
-      const savedTickets = localStorage.getItem('mobile_repair_tickets_v2');
-      if (savedTickets) setTickets(JSON.parse(savedTickets) as RepairItem[]);
       const savedSettings = localStorage.getItem('mobile_repair_settings_v2');
-      if (savedSettings) setShopSettings(JSON.parse(savedSettings) as ShopSettings);
+      if (savedSettings) {
+        const parsed = JSON.parse(savedSettings) as ShopSettings;
+        setShopSettings((prev) => ({
+          ...prev,
+          language: parsed.language,
+          themePreset: parsed.themePreset,
+          customBackground: parsed.customBackground,
+          customAccent: parsed.customAccent,
+        }));
+      }
     } catch (e) {
       console.error(e);
     }
@@ -45,8 +55,11 @@ export default function TrackPage() {
 
   const isEn = shopSettings.language === 'en';
   const isDark = getThemePreset(shopSettings.themePreset).dark;
-  const shopWhatsApp = shopSettings.shopPhone
-    ? normalizePhoneForWhatsApp(shopSettings.shopPhone, shopSettings.countryId)
+  const displayShopName = shopInfo.shopName || shopSettings.shopName;
+  const displayShopPhone = shopInfo.shopPhone || shopSettings.shopPhone;
+  const displayShopAddress = shopInfo.shopAddress || shopSettings.shopAddress;
+  const shopWhatsApp = displayShopPhone
+    ? normalizePhoneForWhatsApp(displayShopPhone, shopInfo.countryId || shopSettings.countryId)
     : '';
 
   const persistSettings = (next: ShopSettings) => {
@@ -75,7 +88,7 @@ export default function TrackPage() {
             </div>
             <div className="min-w-0">
               <h1 className="font-extrabold text-base sm:text-lg leading-tight truncate text-foreground">
-                {shopSettings.shopName}
+                {displayShopName}
               </h1>
               <p className="text-[11px] text-muted-foreground">{isEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}</p>
             </div>
@@ -102,14 +115,20 @@ export default function TrackPage() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-4xl mx-auto w-full">
-          <TrackingTab tickets={tickets} shopSettings={shopSettings} initialQuery={initialQuery} />
+          <TrackingTab
+            tickets={[]}
+            shopSettings={shopSettings}
+            initialQuery={initialQuery}
+            onSearchTicket={async (q) => searchPublicTickets(q)}
+            onFoundShopInfo={setShopInfo}
+          />
         </main>
 
         <footer className="p-5 text-center border-t border-border space-y-3">
           <div className="text-[11px] text-muted-foreground space-y-1">
-            {shopSettings.shopAddress ? <p>{shopSettings.shopAddress}</p> : null}
-            {shopSettings.shopPhone ? (
-              <p dir="ltr" className="font-mono">{shopSettings.shopPhone}</p>
+            {displayShopAddress ? <p>{displayShopAddress}</p> : null}
+            {displayShopPhone ? (
+              <p dir="ltr" className="font-mono">{displayShopPhone}</p>
             ) : null}
           </div>
           {shopWhatsApp ? (
