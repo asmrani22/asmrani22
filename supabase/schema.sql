@@ -192,6 +192,127 @@ begin
   end loop;
 end $$;
 
+-- ---------- 6ب) مجتمع الورش والآراء ----------
+create or replace function public.is_workshop_user()
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select public.is_platform_admin()
+      or exists (select 1 from public.workshops w where w.user_id = auth.uid());
+$$;
+
+create table if not exists public.community_posts (
+  id uuid primary key default gen_random_uuid(),
+  workshop_id uuid references public.workshops(id) on delete cascade,
+  author_name text not null default '',
+  shop_name text not null default '',
+  country_id text not null default 'SA',
+  category text not null default 'نصائح عامة',
+  content text not null default '',
+  admin_reply text,
+  admin_reply_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.app_reviews (
+  id uuid primary key default gen_random_uuid(),
+  workshop_id uuid references public.workshops(id) on delete cascade,
+  author_name text not null default '',
+  shop_name text not null default '',
+  country_id text not null default 'SA',
+  rating int not null default 5 check (rating between 1 and 5),
+  review_text text not null default '',
+  admin_reply text,
+  admin_reply_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.community_post_likes (
+  post_id uuid not null references public.community_posts(id) on delete cascade,
+  workshop_id uuid not null references public.workshops(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, workshop_id)
+);
+
+create index if not exists community_posts_created_idx on public.community_posts(created_at desc);
+create index if not exists app_reviews_created_idx on public.app_reviews(created_at desc);
+create index if not exists community_post_likes_post_idx on public.community_post_likes(post_id);
+
+alter table public.community_posts enable row level security;
+alter table public.app_reviews enable row level security;
+alter table public.community_post_likes enable row level security;
+
+drop policy if exists community_posts_select_public on public.community_posts;
+create policy community_posts_select_public on public.community_posts
+  for select to anon using (true);
+
+drop policy if exists community_posts_select on public.community_posts;
+create policy community_posts_select on public.community_posts
+  for select to authenticated
+  using (true);
+
+drop policy if exists community_posts_insert on public.community_posts;
+create policy community_posts_insert on public.community_posts
+  for insert to authenticated
+  with check (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+
+drop policy if exists community_posts_update on public.community_posts;
+create policy community_posts_update on public.community_posts
+  for update to authenticated
+  using (public.is_platform_admin() or public.is_workshop_member(workshop_id))
+  with check (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+
+drop policy if exists community_posts_delete on public.community_posts;
+create policy community_posts_delete on public.community_posts
+  for delete to authenticated
+  using (public.is_platform_admin());
+
+drop policy if exists app_reviews_select_public on public.app_reviews;
+create policy app_reviews_select_public on public.app_reviews
+  for select to anon using (true);
+
+drop policy if exists app_reviews_select on public.app_reviews;
+create policy app_reviews_select on public.app_reviews
+  for select to authenticated
+  using (true);
+
+drop policy if exists app_reviews_insert on public.app_reviews;
+create policy app_reviews_insert on public.app_reviews
+  for insert to authenticated
+  with check (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+
+drop policy if exists app_reviews_update on public.app_reviews;
+create policy app_reviews_update on public.app_reviews
+  for update to authenticated
+  using (public.is_platform_admin() or public.is_workshop_member(workshop_id))
+  with check (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+
+drop policy if exists app_reviews_delete on public.app_reviews;
+create policy app_reviews_delete on public.app_reviews
+  for delete to authenticated
+  using (public.is_platform_admin());
+
+drop policy if exists community_post_likes_select_public on public.community_post_likes;
+create policy community_post_likes_select_public on public.community_post_likes
+  for select to anon using (true);
+
+drop policy if exists community_post_likes_select on public.community_post_likes;
+create policy community_post_likes_select on public.community_post_likes
+  for select to authenticated
+  using (true);
+
+drop policy if exists community_post_likes_insert on public.community_post_likes;
+create policy community_post_likes_insert on public.community_post_likes
+  for insert to authenticated
+  with check (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+
+drop policy if exists community_post_likes_delete on public.community_post_likes;
+create policy community_post_likes_delete on public.community_post_likes
+  for delete to authenticated
+  using (public.is_platform_admin() or public.is_workshop_member(workshop_id));
+
 -- ---------- 7) عرض التتبع العام للعملاء (بدون parts_cost وبدون notes) ----------
 create or replace view public.ticket_tracking_view with (security_invoker = false) as
 select

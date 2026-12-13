@@ -17,6 +17,7 @@ import {
   Palette,
   Languages,
   ShieldCheck,
+  MessagesSquare,
 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
 import BrandLogo from '@/components/BrandLogo';
@@ -44,6 +45,7 @@ const navItems = [
   { id: 'suppliers', icon: Users },
   { id: 'technicians', icon: UserCheck },
   { id: 'reports', icon: BarChart3 },
+  { id: 'community', icon: MessagesSquare },
   { id: 'tracking', icon: Search },
   { id: 'settings', icon: Settings },
 ];
@@ -86,7 +88,7 @@ export default function TopNavbar({
           setActiveTab(item.id);
           setMobileMenuOpen(false);
         }}
-        className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold transition-all ${
+        className={`w-full flex items-center gap-3 whitespace-nowrap px-4 py-3 rounded-2xl text-sm font-bold transition-all ${
           isActive
             ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
             : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'

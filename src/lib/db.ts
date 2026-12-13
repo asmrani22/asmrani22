@@ -402,6 +402,213 @@ export async function savePlatformCopyright(
   return { name: normalizedName, link: normalizedLink };
 }
 
+// ---------------- workshops community & app reviews ----------------
+
+export interface CommunityPost {
+  id: string;
+  workshopId: string | null;
+  authorName: string;
+  shopName: string;
+  countryId: string;
+  category: string;
+  content: string;
+  adminReply: string | null;
+  adminReplyAt: string | null;
+  createdAt: string;
+}
+
+export interface CommunityPostLike {
+  postId: string;
+  workshopId: string;
+}
+
+export interface AppReview {
+  id: string;
+  workshopId: string | null;
+  authorName: string;
+  shopName: string;
+  countryId: string;
+  rating: number;
+  reviewText: string;
+  adminReply: string | null;
+  adminReplyAt: string | null;
+  createdAt: string;
+}
+
+export function rowToCommunityPost(row: Row): CommunityPost {
+  return {
+    id: str(row.id),
+    workshopId: row.workshop_id ? str(row.workshop_id) : null,
+    authorName: str(row.author_name),
+    shopName: str(row.shop_name),
+    countryId: str(row.country_id) || 'SA',
+    category: str(row.category) || 'نصائح عامة',
+    content: str(row.content),
+    adminReply: row.admin_reply ? str(row.admin_reply) : null,
+    adminReplyAt: row.admin_reply_at ? str(row.admin_reply_at) : null,
+    createdAt: str(row.created_at),
+  };
+}
+
+export function rowToAppReview(row: Row): AppReview {
+  const rating = Math.round(num(row.rating));
+  return {
+    id: str(row.id),
+    workshopId: row.workshop_id ? str(row.workshop_id) : null,
+    authorName: str(row.author_name),
+    shopName: str(row.shop_name),
+    countryId: str(row.country_id) || 'SA',
+    rating: rating >= 1 && rating <= 5 ? rating : 5,
+    reviewText: str(row.review_text),
+    adminReply: row.admin_reply ? str(row.admin_reply) : null,
+    adminReplyAt: row.admin_reply_at ? str(row.admin_reply_at) : null,
+    createdAt: str(row.created_at),
+  };
+}
+
+export async function fetchCommunityPosts(): Promise<CommunityPost[]> {
+  try {
+    const res = await supabase
+      .from('community_posts')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (res.error) {
+      console.error('[db] fetch community_posts failed:', res.error.message);
+      return [];
+    }
+    return ((res.data as Row[] | null) || []).map(rowToCommunityPost);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchCommunityPostLikes(): Promise<CommunityPostLike[]> {
+  try {
+    const res = await supabase
+      .from('community_post_likes')
+      .select('post_id, workshop_id');
+    if (res.error) {
+      console.error('[db] fetch community_post_likes failed:', res.error.message);
+      return [];
+    }
+    return ((res.data as Row[] | null) || []).map((row) => ({
+      postId: str(row.post_id),
+      workshopId: str(row.workshop_id),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertCommunityPost(input: {
+  workshopId: string | null;
+  authorName: string;
+  shopName: string;
+  countryId: string;
+  category: string;
+  content: string;
+}): Promise<CommunityPost | null> {
+  const row = await insertRow('community_posts', {
+    workshop_id: input.workshopId,
+    author_name: input.authorName,
+    shop_name: input.shopName,
+    country_id: input.countryId,
+    category: input.category,
+    content: input.content,
+  });
+  return row ? rowToCommunityPost(row) : null;
+}
+
+export async function setCommunityPostLiked(
+  postId: string,
+  workshopId: string,
+  liked: boolean
+): Promise<boolean> {
+  try {
+    const res = liked
+      ? await supabase
+          .from('community_post_likes')
+          .insert({ post_id: postId, workshop_id: workshopId })
+      : await supabase
+          .from('community_post_likes')
+          .delete()
+          .eq('post_id', postId)
+          .eq('workshop_id', workshopId);
+    if (res.error) {
+      console.error('[db] toggle community like failed:', res.error.message);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveCommunityPostAdminReply(
+  id: string,
+  reply: string | null
+): Promise<boolean> {
+  const row = await updateRowById('community_posts', id, {
+    admin_reply: reply,
+    admin_reply_at: reply ? new Date().toISOString() : null,
+  });
+  return !!row;
+}
+
+export async function deleteCommunityPost(id: string): Promise<boolean> {
+  return deleteRowById('community_posts', id);
+}
+
+export async function fetchAppReviews(): Promise<AppReview[]> {
+  try {
+    const res = await supabase
+      .from('app_reviews')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (res.error) {
+      console.error('[db] fetch app_reviews failed:', res.error.message);
+      return [];
+    }
+    return ((res.data as Row[] | null) || []).map(rowToAppReview);
+  } catch {
+    return [];
+  }
+}
+
+export async function insertAppReview(input: {
+  workshopId: string | null;
+  authorName: string;
+  shopName: string;
+  countryId: string;
+  rating: number;
+  reviewText: string;
+}): Promise<AppReview | null> {
+  const row = await insertRow('app_reviews', {
+    workshop_id: input.workshopId,
+    author_name: input.authorName,
+    shop_name: input.shopName,
+    country_id: input.countryId,
+    rating: Math.min(5, Math.max(1, Math.round(input.rating))),
+    review_text: input.reviewText,
+  });
+  return row ? rowToAppReview(row) : null;
+}
+
+export async function saveAppReviewAdminReply(
+  id: string,
+  reply: string | null
+): Promise<boolean> {
+  const row = await updateRowById('app_reviews', id, {
+    admin_reply: reply,
+    admin_reply_at: reply ? new Date().toISOString() : null,
+  });
+  return !!row;
+}
+
+export async function deleteAppReview(id: string): Promise<boolean> {
+  return deleteRowById('app_reviews', id);
+}
+
 // ---------------- tickets ----------------
 
 export function rowToTicket(row: Row): RepairItem {

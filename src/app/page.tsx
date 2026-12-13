@@ -70,6 +70,7 @@ import TicketsTab from '@/components/TicketsTab';
 import InventoryTab from '@/components/InventoryTab';
 import SettingsTab from '@/components/SettingsTab';
 import ReportsTab from '@/components/ReportsTab';
+import CommunityTab from '@/components/CommunityTab';
 import TrackingTab from '@/components/TrackingTab';
 import AddEditTicketModal from '@/components/AddEditTicketModal';
 import PrintReceiptModal from '@/components/PrintReceiptModal';
@@ -1377,6 +1378,18 @@ export default function Home() {
           technicians={technicians}
           isGuestMode={isGuest}
           onBeforeExport={() => guardGuestEdit()}
+        />
+      )}
+
+      {activeTab === 'community' && (
+        <CommunityTab
+          myWorkshopId={sbProfile?.id || currentUser?.workshopId || null}
+          authorName={currentUser?.name || sbProfile?.ownerName || ''}
+          shopName={myWorkshop?.shopName || currentUser?.shopName || shopSettings.shopName}
+          countryId={shopSettings.countryId || 'SA'}
+          isSuperAdmin={isSuperAdmin}
+          isGuestMode={isGuest}
+          onBeforeGuestAction={() => guardGuestEdit()}
         />
       )}
 
