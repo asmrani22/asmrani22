@@ -1,4 +1,4 @@
-const RUNTIME_CACHE = 'workshop-manager-runtime-v2';
+const RUNTIME_CACHE = 'workshop-manager-runtime-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -6,13 +6,16 @@ self.addEventListener('install', () => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    (async () => {
-      const keys = await caches.keys();
-      await Promise.all(
-        keys.filter((key) => key !== RUNTIME_CACHE).map((key) => caches.delete(key))
-      );
-      await self.clients.claim();
-    })()
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== RUNTIME_CACHE)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
@@ -66,31 +69,30 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/manifest.webmanifest' ||
     url.pathname === '/sw.js';
 
-  if (isAlwaysFresh) {
-    event.respondWith(
-      fetch(request, { cache: 'no-store' }).catch(async () => {
-        const cached = await caches.match(request);
-        if (cached) return cached;
-        throw new Error('Network request failed');
-      })
-    );
-    return;
-  }
-
-  const isCacheableStatic =
-    url.pathname.startsWith('/_next/static/') ||
-    /\.(png|jpg|jpeg|svg|ico|webp|woff2?)$/.test(url.pathname);
-
   event.respondWith(
     (async () => {
-      const cached = await caches.match(request);
-      if (cached) return cached;
-      const response = await fetch(request);
-      if (response.ok && isCacheableStatic) {
-        const cache = await caches.open(RUNTIME_CACHE);
-        await cache.put(request, response.clone());
+      try {
+        const networkResponse = await fetch(request, {
+          cache: isAlwaysFresh ? 'no-store' : 'default',
+        });
+        if (networkResponse && networkResponse.ok) {
+          try {
+            const cache = await caches.open(RUNTIME_CACHE);
+            await cache.put(request, networkResponse.clone());
+          } catch {
+            // caching is best-effort only; the network response is returned regardless
+          }
+        }
+        return networkResponse;
+      } catch (networkError) {
+        const cachedResponse = await caches.match(request);
+        if (cachedResponse) return cachedResponse;
+        if (request.mode === 'navigate') {
+          const cachedHome = await caches.match('/');
+          if (cachedHome) return cachedHome;
+        }
+        throw networkError;
       }
-      return response;
     })()
   );
 });

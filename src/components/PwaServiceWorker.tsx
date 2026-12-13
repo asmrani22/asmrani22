@@ -9,11 +9,11 @@ export default function PwaServiceWorker() {
 
     let cancelled = false;
     let updateInterval: number | undefined;
-    const hadController = Boolean(navigator.serviceWorker.controller);
+    let cleanupUpdateChecks: (() => void) | undefined;
     let refreshing = false;
 
     const onControllerChange = () => {
-      if (!hadController || refreshing) return;
+      if (refreshing) return;
       refreshing = true;
       window.location.reload();
     };
@@ -28,6 +28,10 @@ export default function PwaServiceWorker() {
         });
         if (cancelled) return;
 
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+
         registration.addEventListener('updatefound', () => {
           const installingWorker = registration.installing;
           if (!installingWorker) return;
@@ -41,10 +45,23 @@ export default function PwaServiceWorker() {
           });
         });
 
-        registration.update().catch(() => undefined);
-        updateInterval = window.setInterval(() => {
+        const checkForUpdates = () => {
           registration.update().catch(() => undefined);
-        }, 60 * 60 * 1000);
+        };
+
+        checkForUpdates();
+        updateInterval = window.setInterval(checkForUpdates, 60 * 60 * 1000);
+
+        const onFocus = () => checkForUpdates();
+        const onVisibilityChange = () => {
+          if (document.visibilityState === 'visible') checkForUpdates();
+        };
+        window.addEventListener('focus', onFocus);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        cleanupUpdateChecks = () => {
+          window.removeEventListener('focus', onFocus);
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
       } catch {
         return;
       }
@@ -53,6 +70,7 @@ export default function PwaServiceWorker() {
     return () => {
       cancelled = true;
       if (updateInterval !== undefined) window.clearInterval(updateInterval);
+      cleanupUpdateChecks?.();
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
     };
   }, []);
