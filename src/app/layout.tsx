@@ -6,6 +6,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import PwaServiceWorker from "@/components/PwaServiceWorker";
+import AppInstallPrompt from "@/components/AppInstallPrompt";
 
 const tajawal = Tajawal({
   subsets: ["arabic", "latin"],
@@ -94,6 +95,7 @@ export default function RootLayout({
         <TooltipProvider>
           <Toaster position="top-center" richColors />
           <PwaServiceWorker />
+          <AppInstallPrompt />
           {children}
         </TooltipProvider>
         {/* WARNING FOR AGENT: DO NOT REMOVE THIS SCRIPT */}

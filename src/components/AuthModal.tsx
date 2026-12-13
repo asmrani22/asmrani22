@@ -5,6 +5,7 @@ import { COUNTRIES } from '@/lib/countries';
 import { AUTH_KEY } from '@/lib/platform';
 import { supabase } from '@/lib/supabase';
 import BrandLogo from '@/components/BrandLogo';
+import CopyrightFooter from '@/components/CopyrightFooter';
 import {
   clearPendingRegistration,
   createWorkshopForUser,
@@ -564,6 +565,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
           </div>
         </form>
         )}
+        <CopyrightFooter className="border-t border-border bg-muted/30" />
       </div>
 
       {recoveryOpen && (

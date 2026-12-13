@@ -8,7 +8,16 @@
  */
 import { supabase } from './supabase';
 import { getCountry } from './countries';
-import { addDaysISO, WorkshopAccount, WorkshopStatus } from './platform';
+import {
+  addDaysISO,
+  WorkshopAccount,
+  WorkshopStatus,
+  DEFAULT_COPYRIGHT_NAME,
+  COPYRIGHT_NAME_KEY,
+  COPYRIGHT_LINK_KEY,
+  COPYRIGHT_UPDATED_EVENT,
+  normalizeCopyrightLink,
+} from './platform';
 import { ExpenseItem, InventoryItem, RepairItem, RepairStatus, ShopSettings, Supplier, Technician } from '@/types/repair';
 
 type Row = Record<string, unknown>;
@@ -342,6 +351,55 @@ export async function fetchPlatformSupportPhone(): Promise<string> {
 export async function savePlatformSupportPhone(phone: string): Promise<void> {
   const digits = phone.replace(/[^0-9]/g, '') || DEFAULT_SUPPORT_PHONE;
   await upsertRow('platform_settings', { key: 'support_whatsapp', value: digits }, 'key');
+}
+
+export interface PlatformCopyright {
+  name: string;
+  link: string;
+}
+
+export async function fetchPlatformSettingValue(key: string): Promise<string> {
+  try {
+    const res = await supabase
+      .from('platform_settings')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle();
+    return str((res.data as Row | null)?.value);
+  } catch {
+    return '';
+  }
+}
+
+export async function savePlatformSettingValue(key: string, value: string): Promise<void> {
+  await upsertRow('platform_settings', { key, value }, 'key');
+}
+
+export async function fetchPlatformCopyright(): Promise<PlatformCopyright> {
+  const [nameRaw, linkRaw] = await Promise.all([
+    fetchPlatformSettingValue(COPYRIGHT_NAME_KEY),
+    fetchPlatformSettingValue(COPYRIGHT_LINK_KEY),
+  ]);
+  return {
+    name: nameRaw.trim() || DEFAULT_COPYRIGHT_NAME,
+    link: normalizeCopyrightLink(linkRaw),
+  };
+}
+
+export async function savePlatformCopyright(
+  name: string,
+  link: string
+): Promise<PlatformCopyright> {
+  const normalizedName = name.trim() || DEFAULT_COPYRIGHT_NAME;
+  const normalizedLink = normalizeCopyrightLink(link);
+  await savePlatformSettingValue(COPYRIGHT_NAME_KEY, normalizedName);
+  await savePlatformSettingValue(COPYRIGHT_LINK_KEY, normalizedLink);
+  try {
+    window.dispatchEvent(new CustomEvent(COPYRIGHT_UPDATED_EVENT));
+  } catch {
+    // not in a browser window - ignore
+  }
+  return { name: normalizedName, link: normalizedLink };
 }
 
 // ---------------- tickets ----------------

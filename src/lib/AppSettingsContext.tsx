@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import { ShopSettings } from '@/types/repair';
 import { CountryInfo, getCountry } from '@/lib/countries';
 import { AppLanguage, translate } from '@/lib/i18n';
@@ -28,6 +28,8 @@ const defaultValue: AppSettingsContextValue = {
   setCountry: () => {},
 };
 
+export const LANGUAGE_CHANGED_EVENT = 'workshop-manager-language-change';
+
 const AppSettingsContext = createContext<AppSettingsContextValue>(defaultValue);
 
 interface AppSettingsProviderProps {
@@ -38,6 +40,16 @@ interface AppSettingsProviderProps {
 
 export function AppSettingsProvider({ settings, onUpdateSettings, children }: AppSettingsProviderProps) {
   const language: AppLanguage = settings.language === 'en' ? 'en' : 'ar';
+
+  useEffect(() => {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(LANGUAGE_CHANGED_EVENT, { detail: { language } })
+      );
+    } catch {
+      // not in a browser window - ignore
+    }
+  }, [language]);
   const country = getCountry(settings.countryId);
   const currencySymbol = language === 'en' ? country.currencySymbolEn : country.currencySymbolAr;
 

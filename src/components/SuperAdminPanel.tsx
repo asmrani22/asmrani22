@@ -21,6 +21,8 @@ import {
   RefreshCw,
   Loader2,
   X,
+  Copyright,
+  Link2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getCountry, normalizePhoneForWhatsApp } from '@/lib/countries';
@@ -31,6 +33,8 @@ import {
   WorkshopAccount,
   addDaysISO,
   isSubscriptionExpired,
+  DEFAULT_COPYRIGHT_NAME,
+  normalizeCopyrightLink,
 } from '@/lib/platform';
 
 interface SuperAdminPanelProps {
@@ -97,6 +101,10 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
   const [profileName, setProfileName] = useState(superAdminProfile.name);
   const [profileEmail, setProfileEmail] = useState(superAdminProfile.email);
   const [supportPhone, setSupportPhone] = useState(superAdminProfile.supportPhone);
+  const [copyrightName, setCopyrightName] = useState(
+    superAdminProfile.copyrightName?.trim() ? superAdminProfile.copyrightName : DEFAULT_COPYRIGHT_NAME
+  );
+  const [copyrightLink, setCopyrightLink] = useState(superAdminProfile.copyrightLink || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -109,6 +117,10 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
     setProfileName(superAdminProfile.name);
     setProfileEmail(superAdminProfile.email);
     setSupportPhone(superAdminProfile.supportPhone);
+    setCopyrightName(
+      superAdminProfile.copyrightName?.trim() ? superAdminProfile.copyrightName : DEFAULT_COPYRIGHT_NAME
+    );
+    setCopyrightLink(superAdminProfile.copyrightLink || '');
   }, [superAdminProfile]);
 
   const handleSaveProfile = async () => {
@@ -129,6 +141,12 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
       toast.error('يرجى إدخال رقم واتساب الإدارة صحيح مع مفتاح الدولة (9 أرقام على الأقل)');
       return;
     }
+    const copyrightOwnerName = copyrightName.trim();
+    if (!copyrightOwnerName) {
+      toast.error('يرجى إدخال اسم صاحب الحقوق / المطور');
+      return;
+    }
+    const copyrightOwnerLink = normalizeCopyrightLink(copyrightLink);
     if (email !== superAdminProfile.email && workshops.some((w) => w.email.trim().toLowerCase() === email)) {
       toast.error('هذا البريد الإلكتروني مستخدم مسبقاً من قبل إحدى الورش المسجلة');
       return;
@@ -170,6 +188,8 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
         email,
         supportPhone: phone,
         password: nextPassword,
+        copyrightName: copyrightOwnerName,
+        copyrightLink: copyrightOwnerLink,
       });
       if (saved === false) return;
     } finally {
@@ -539,7 +559,7 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
               <span className="text-[11px] font-bold text-muted-foreground" dir="ltr">(Super Admin Profile &amp; Security)</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              عدّل بيانات دخول المدير العام ورقم واتساب الإدارة. تُحفظ التعديلات فوراً، وسيتم تسجيل الدخول القادم بالبريد وكلمة المرور الجديدين فقط.
+              عدّل بيانات دخول المدير العام ورقم واتساب الإدارة واسم صاحب الحقوق / المطور الظاهر في تذييل المنصة. تُحفظ التعديلات فوراً، وسيتم تسجيل الدخول القادم بالبريد وكلمة المرور الجديدين فقط.
             </p>
           </div>
         </div>
@@ -588,6 +608,38 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
               />
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">يظهر هذا الرقم للورش عند انتهاء اشتراكهم أو طلب المساعدة.</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground mb-1.5">اسم صاحب الحقوق / المطور</label>
+            <div className="relative">
+              <Copyright className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={copyrightName}
+                onChange={(e) => setCopyrightName(e.target.value)}
+                placeholder="Albirir Ali Ahmad"
+                dir="ltr"
+                className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring text-left"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">يظهر هذا الاسم في تذييل جميع صفحات المنصة بجانب حقوق النشر.</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground mb-1.5">رابط تواصل المطور (اختياري)</label>
+            <div className="relative">
+              <Link2 className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="url"
+                value={copyrightLink}
+                onChange={(e) => setCopyrightLink(e.target.value)}
+                placeholder="https://wa.me/9665xxxxxxxx"
+                dir="ltr"
+                className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono text-left"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">عند إدخال رابط سيظهر اسم المطور في التذييل كرابط قابل للضغط.</p>
           </div>
         </div>
 

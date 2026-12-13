@@ -32,6 +32,20 @@ export const SUPER_ADMIN_NAME = 'المدير العام';
 // Platform support WhatsApp used on the "subscription expired" screen (default value).
 export const PLATFORM_SUPPORT_PHONE = '966500000000';
 
+// Copyright owner / developer shown in the global footer (platform_settings keys).
+export const DEFAULT_COPYRIGHT_NAME = 'Albirir Ali Ahmad';
+export const COPYRIGHT_NAME_KEY = 'copyright_name';
+export const COPYRIGHT_LINK_KEY = 'copyright_link';
+export const COPYRIGHT_UPDATED_EVENT = 'workshop-manager-copyright-updated';
+
+export function normalizeCopyrightLink(link?: string | null): string {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  return `https://${trimmed}`;
+}
+
 export const SUPER_ADMIN_KEY = 'mobile_repair_superadmin_v1';
 
 export interface SuperAdminProfile {
@@ -39,6 +53,8 @@ export interface SuperAdminProfile {
   email: string;
   password: string;
   supportPhone: string;
+  copyrightName?: string;
+  copyrightLink?: string;
 }
 
 const DEFAULT_SUPER_ADMIN_PROFILE: SuperAdminProfile = {
@@ -46,6 +62,8 @@ const DEFAULT_SUPER_ADMIN_PROFILE: SuperAdminProfile = {
   email: SUPER_ADMIN_EMAIL,
   password: SUPER_ADMIN_PASSWORD,
   supportPhone: PLATFORM_SUPPORT_PHONE,
+  copyrightName: DEFAULT_COPYRIGHT_NAME,
+  copyrightLink: '',
 };
 
 /** Loads the stored super admin profile (falls back to the defaults when unset/corrupt). */
@@ -62,6 +80,8 @@ export function loadSuperAdminProfile(): SuperAdminProfile {
       email: parsed.email.trim().toLowerCase(),
       password: parsed.password,
       supportPhone: typeof parsed.supportPhone === 'string' && parsed.supportPhone.trim() ? parsed.supportPhone : DEFAULT_SUPER_ADMIN_PROFILE.supportPhone,
+      copyrightName: typeof parsed.copyrightName === 'string' && parsed.copyrightName.trim() ? parsed.copyrightName.trim() : DEFAULT_COPYRIGHT_NAME,
+      copyrightLink: typeof parsed.copyrightLink === 'string' ? normalizeCopyrightLink(parsed.copyrightLink) : '',
     };
   } catch {
     return { ...DEFAULT_SUPER_ADMIN_PROFILE };
@@ -74,11 +94,18 @@ export function saveSuperAdminProfile(profile: SuperAdminProfile): SuperAdminPro
     email: profile.email.trim().toLowerCase(),
     password: profile.password,
     supportPhone: profile.supportPhone.trim() || DEFAULT_SUPER_ADMIN_PROFILE.supportPhone,
+    copyrightName: profile.copyrightName?.trim() || DEFAULT_COPYRIGHT_NAME,
+    copyrightLink: normalizeCopyrightLink(profile.copyrightLink),
   };
   try {
     localStorage.setItem(SUPER_ADMIN_KEY, JSON.stringify(normalized));
   } catch {
     // storage unavailable - ignore
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(COPYRIGHT_UPDATED_EVENT));
+  } catch {
+    // not in a browser window - ignore
   }
   return normalized;
 }

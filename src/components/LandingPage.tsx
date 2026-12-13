@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import BrandLogo from '@/components/BrandLogo';
+import CopyrightFooter from '@/components/CopyrightFooter';
 import { Wrench, Smartphone, Zap, BarChart3, MessageSquare, ArrowLeft, ChevronLeft, ChevronRight, CheckCircle2, Check, Lock, UserPlus, Eye, Camera, Printer, Barcode, TrendingUp, Package, MessageCircle, RotateCcw, ClipboardList, Wallet } from 'lucide-react';
 
 export const ONBOARDING_SEEN_KEY = 'salesphone_onboarding_seen_v1';
@@ -539,10 +540,6 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-right">
           <div className="flex items-center gap-3">
             <BrandLogo size="sm" />
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              جميع الحقوق محفوظة © {new Date().getFullYear()}<br className="sm:hidden" />
-              <span className="hidden sm:inline"> — </span>منصة مدير الورشة لإدارة مراكز الصيانة
-            </p>
           </div>
           <div className="flex items-center gap-6 text-xs text-muted-foreground">
             <a href="#" className="hover:text-primary">الشروط والأحكام</a>
@@ -550,6 +547,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
             <a href="#" className="hover:text-primary">الدعم الفني</a>
           </div>
         </div>
+        <CopyrightFooter className="mx-auto mt-8 max-w-7xl border-t border-border/60 pt-4" />
       </footer>
     </div>
   );

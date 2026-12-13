@@ -40,6 +40,10 @@ create table if not exists public.platform_settings (
 );
 insert into public.platform_settings (key, value) values ('support_whatsapp', '966500000000')
 on conflict (key) do nothing;
+insert into public.platform_settings (key, value) values
+  ('copyright_name', 'Albirir Ali Ahmad'),
+  ('copyright_link', '')
+on conflict (key) do nothing;
 
 -- ---------- 4) جداول بيانات كل ورشة ----------
 create table if not exists public.inventory (

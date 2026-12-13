@@ -10,6 +10,7 @@ import { applyThemeVars, getThemePreset } from '@/lib/theme';
 import { normalizePhoneForWhatsApp } from '@/lib/countries';
 import { Sun, Moon, Globe, MessageCircle } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
+import CopyrightFooter from '@/components/CopyrightFooter';
 import { Toaster } from 'sonner';
 
 /**
@@ -140,6 +141,7 @@ export default function TrackPage() {
               {isEn ? 'Contact the shop on WhatsApp' : 'تواصل واتساب مع الورشة'}
             </a>
           ) : null}
+          <CopyrightFooter className="border-t border-border/60 px-0 pt-3" />
         </footer>
       </div>
     </AppSettingsProvider>

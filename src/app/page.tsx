@@ -12,6 +12,7 @@ import SuperAdminPanel from '@/components/SuperAdminPanel';
 import PendingApprovalScreen from '@/components/PendingApprovalScreen';
 import SetNewPasswordModal from '@/components/SetNewPasswordModal';
 import BrandLogo from '@/components/BrandLogo';
+import CopyrightFooter from '@/components/CopyrightFooter';
 import {
   AUTH_KEY,
   SuperAdminProfile,
@@ -35,6 +36,7 @@ import {
   fetchAllWorkshops,
   fetchExpenses,
   fetchInventory,
+  fetchPlatformCopyright,
   fetchPlatformSupportPhone,
   fetchShopSettingsRow,
   fetchSuppliers,
@@ -49,6 +51,7 @@ import {
   patchWorkshopRow,
   resolveWorkshopForUser,
   rowToShopSettings,
+  savePlatformCopyright,
   savePlatformSupportPhone,
   saveShopSettingsRow,
   searchPublicTickets,
@@ -107,6 +110,23 @@ export default function Home() {
   const isGuest = currentUser?.role === 'guest';
   const isSuperAdmin = currentUser?.role === 'superadmin';
   const isSupabaseMode = !!sbProfile && currentUser?.role !== 'guest';
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPlatformCopyright()
+      .then((copyright) => {
+        if (cancelled) return;
+        setSuperAdminProfile((prev) => ({
+          ...prev,
+          copyrightName: copyright.name,
+          copyrightLink: copyright.link,
+        }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Establish the Supabase session on mount and keep it in sync.
   // Signed-in workshops/super admins get all data from Supabase; guest mode
@@ -348,6 +368,7 @@ export default function Home() {
           return false;
         }
         await savePlatformSupportPhone(profile.supportPhone);
+        await savePlatformCopyright(profile.copyrightName || '', profile.copyrightLink || '');
         setSupportPhone(profile.supportPhone.replace(/[^0-9]/g, '') || DEFAULT_SUPPORT_PHONE);
         if (profile.password && profile.password !== superAdminProfile.password) {
           const { error } = await supabase.auth.updateUser({ password: profile.password });
@@ -1160,6 +1181,7 @@ export default function Home() {
               {pubIsEn ? 'Contact the shop on WhatsApp' : 'تواصل واتساب مع الورشة'}
             </a>
           ) : null}
+          <CopyrightFooter className="border-t border-border/60 px-0 pt-3" />
         </footer>
       </div>
       </AppSettingsProvider>
@@ -1243,6 +1265,7 @@ export default function Home() {
             >
               تسجيل الخروج والعودة لصفحة الدخول
             </button>
+            <CopyrightFooter className="border-t border-border px-0 pt-3" />
           </div>
         </div>
         {passwordRecoveryModal}
@@ -1478,6 +1501,8 @@ export default function Home() {
           </main>
         )}
       </div>
+
+      <CopyrightFooter className="border-t border-border bg-muted/30" />
 
       {/* Mobile ticket details modal (replaces split pane on small screens) */}
       {mobileDetailsOpen && (
