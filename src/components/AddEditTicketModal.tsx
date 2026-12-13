@@ -17,9 +17,23 @@ import {
   KeyRound, 
   DollarSign, 
   AlertCircle,
-  Eye
+  Eye,
+  BookUser
 } from 'lucide-react';
 import { toast } from 'sonner';
+
+interface PickedContact {
+  name?: string[] | null;
+  tel?: string[] | null;
+}
+
+interface ContactsPickerApi {
+  getProperties?: () => Promise<string[]>;
+  select: (
+    properties: string[],
+    options?: { multiple?: boolean }
+  ) => Promise<PickedContact[]>;
+}
 
 interface AddEditTicketModalProps {
   isOpen: boolean;
@@ -70,6 +84,7 @@ export default function AddEditTicketModal({
   const [photos, setPhotos] = useState<string[]>([]);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const [technicianId, setTechnicianId] = useState<string>('');
+  const [isPickingContact, setIsPickingContact] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -134,6 +149,58 @@ export default function AddEditTicketModal({
       t.imei && t.imei.toLowerCase() === cleanImei.toLowerCase()
     );
   }, [imei, existingTickets, ticketToEdit]);
+
+  const handlePickCustomerFromContacts = async () => {
+    if (isPickingContact) return;
+    if (!('contacts' in navigator)) {
+      toast.info('هذه الميزة مدعومة على متصفح كروم في الهواتف الذكية');
+      return;
+    }
+    const contactsApi = (
+      navigator as Navigator & { contacts?: ContactsPickerApi }
+    ).contacts;
+    if (!contactsApi?.select) {
+      toast.info('هذه الميزة مدعومة على متصفح كروم في الهواتف الذكية');
+      return;
+    }
+    setIsPickingContact(true);
+    try {
+      let properties: string[] = ['name', 'tel'];
+      try {
+        const supported = await contactsApi.getProperties?.();
+        if (supported) {
+          const filtered = supported.filter(
+            (prop) => prop === 'name' || prop === 'tel'
+          );
+          if (filtered.length > 0) properties = filtered;
+        }
+      } catch {
+        properties = ['name', 'tel'];
+      }
+      const picked = await contactsApi.select(properties, { multiple: false });
+      const contact = picked?.[0];
+      if (!contact) return;
+      const pickedName = contact.name?.[0]?.trim() || '';
+      const rawPhone = contact.tel?.[0] || '';
+      const phoneWithoutSeparators = rawPhone.trim().replace(/[\s\-()]/g, '');
+      const pickedPhone = phoneWithoutSeparators.startsWith('+')
+        ? `+${phoneWithoutSeparators.slice(1).replace(/[^0-9]/g, '')}`
+        : phoneWithoutSeparators.replace(/[^0-9]/g, '');
+      if (pickedName) setCustomerName(pickedName);
+      if (pickedPhone) setCustomerPhone(pickedPhone);
+      if (pickedName || pickedPhone) {
+        toast.success('تم استيراد بيانات العميل من جهات الاتصال بنجاح');
+      } else {
+        toast.info('لم يتم العثور على اسم أو رقم هاتف في جهة الاتصال المختارة');
+      }
+    } catch (error) {
+      const errorName = (error as { name?: string } | null)?.name;
+      if (errorName === 'AbortError') return;
+      toast.error('تعذّر فتح جهات الاتصال، يرجى المحاولة مرة أخرى');
+    } finally {
+      setIsPickingContact(false);
+    }
+  };
 
   // Image upload and compression
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -255,6 +322,15 @@ export default function AddEditTicketModal({
                   dir="ltr"
                 />
               </div>
+              <button
+                type="button"
+                onClick={handlePickCustomerFromContacts}
+                disabled={isPickingContact}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5 text-xs font-bold text-primary transition-all hover:bg-primary/10 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <BookUser className="w-4 h-4 shrink-0" />
+                اختيار من جهات الاتصال
+              </button>
               <p className="text-[11px] text-muted-foreground mt-1.5 leading-relaxed">
                 للأرقام المحلية اكتب الرقم مباشرة، وللأرقام الدولية ابدأ بـ (+) مع مفتاح الدولة
               </p>

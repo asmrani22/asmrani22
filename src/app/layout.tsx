@@ -5,6 +5,7 @@ import Script from "next/script";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import PwaServiceWorker from "@/components/PwaServiceWorker";
 
 const tajawal = Tajawal({
   subsets: ["arabic", "latin"],
@@ -36,14 +37,14 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     applicationName: title,
-    manifest: "/manifest.webmanifest",
+    manifest: "/manifest.json",
     icons: {
       icon: [
         { url: "/favicon.ico", sizes: "48x48" },
-        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+        { url: "/workshop-manager-icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/workshop-manager-icon-512.png", sizes: "512x512", type: "image/png" },
       ],
-      apple: "/apple-touch-icon.png",
+      apple: "/workshop-manager-apple-touch-icon.png",
     },
     appleWebApp: {
       capable: true,
@@ -92,6 +93,7 @@ export default function RootLayout({
       >
         <TooltipProvider>
           <Toaster position="top-center" richColors />
+          <PwaServiceWorker />
           {children}
         </TooltipProvider>
         {/* WARNING FOR AGENT: DO NOT REMOVE THIS SCRIPT */}
