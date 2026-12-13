@@ -275,7 +275,7 @@ export interface FullBackupData {
 export function downloadFullWorkshopBackup(data: FullBackupData): number {
   const customers = deriveWorkshopCustomers(data.tickets);
   const backup = {
-    backupType: 'salesphone-full-backup',
+    backupType: 'workshop-manager-full-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
     shopSettings: data.shopSettings,
@@ -297,7 +297,7 @@ export function downloadFullWorkshopBackup(data: FullBackupData): number {
 
   downloadBlob(
     new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8;' }),
-    `salesphone-backup-${timeStamp()}.json`
+    `workshop-manager-backup-${timeStamp()}.json`
   );
   return data.tickets.length;
 }

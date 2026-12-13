@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Tajawal } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
@@ -11,10 +12,68 @@ const tajawal = Tajawal({
   variable: "--font-tajawal",
 });
 
-export const metadata: Metadata = {
-  title: "سيلز فون | نظام إدارة ورشة صيانة الهواتف المحمولة",
-  description: "نظام متكامل لإدارة ورشة صيانة الهواتف، تذاكر الإصلاح، المخزون، والتقارير المالية",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const title = "مدير الورشة - Workshop Manager";
+  const description =
+    "نظام متكامل لإدارة ورشة صيانة الهواتف المحمولة: تذاكر الصيانة، المخزون، المصروفات، وتتبع العملاء — Workshop Manager";
+
+  // Derive the absolute site URL from the incoming request so Open Graph
+  // image URLs are absolute on any host (preview domain, custom domain, …).
+  let base = "https://localhost:4000";
+  try {
+    const h = await headers();
+    const host = h.get("x-forwarded-host") || h.get("host");
+    if (host) {
+      const proto = h.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
+      base = `${proto}://${host}`;
+    }
+  } catch {
+    // Prerender fallback — keep the default base above.
+  }
+
+  return {
+    metadataBase: new URL(base),
+    title,
+    description,
+    applicationName: title,
+    manifest: "/manifest.webmanifest",
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "48x48" },
+        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      apple: "/apple-touch-icon.png",
+    },
+    appleWebApp: {
+      capable: true,
+      title: "مدير الورشة",
+      statusBarStyle: "black-translucent",
+    },
+    openGraph: {
+      title,
+      description,
+      url: base,
+      siteName: title,
+      locale: "ar_EG",
+      type: "website",
+      images: [
+        {
+          url: "/og-image.jpg",
+          width: 1200,
+          height: 630,
+          alt: "مدير الورشة - Workshop Manager",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/og-image.jpg"],
+    },
+  };
+}
 
 export default function RootLayout({
   children,

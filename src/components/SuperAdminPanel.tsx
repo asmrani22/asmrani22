@@ -567,7 +567,7 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
                 type="email"
                 value={profileEmail}
                 onChange={(e) => setProfileEmail(e.target.value)}
-                placeholder="superadmin@salesphone.local"
+                placeholder="superadmin@workshopmanager.com"
                 dir="ltr"
                 className="w-full pl-4 pr-10 py-2.5 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono text-left"
               />

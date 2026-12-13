@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Wrench,
   LayoutDashboard,
   Ticket,
   Package,
@@ -20,6 +19,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ShopSettings } from '@/types/repair';
+import BrandLogo from '@/components/BrandLogo';
 import { useAppSettings } from '@/lib/AppSettingsContext';
 import { THEME_PRESETS, getThemePreset } from '@/lib/theme';
 
@@ -103,14 +103,18 @@ export default function TopNavbar({
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 flex items-center gap-2 sm:gap-4">
         {/* Right: brand (شعار واسم الورشة) */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
-            <Wrench className="w-5 h-5" />
-          </div>
+          <img
+            src="/logo-mark.png"
+            alt="مدير الورشة — Workshop Manager"
+            className="w-10 h-10 rounded-xl bg-black object-cover shadow-md shrink-0"
+          />
           <div className="overflow-hidden">
             <h1 className="font-bold text-base sm:text-lg leading-tight text-foreground truncate max-w-[130px] sm:max-w-none">{shopSettings.shopName}</h1>
-            <p className="text-xs text-muted-foreground hidden sm:flex items-center gap-1">
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              {t('topbar.systemActive')}
+            <p className="text-[11px] text-muted-foreground hidden sm:flex items-center gap-1 leading-tight">
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+              <span className="font-bold">مدير الورشة</span>
+              <span aria-hidden>•</span>
+              <span dir="ltr" className="italic font-light tracking-wide">Workshop Manager</span>
             </p>
           </div>
         </div>

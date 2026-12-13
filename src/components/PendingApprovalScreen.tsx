@@ -61,7 +61,7 @@ export default function PendingApprovalScreen({ shopName, ownerName, supportPhon
 
   const supportDigits = (supportPhone || '').replace(/[^0-9]/g, '');
   const waText = encodeURIComponent(
-    `مرحباً إدارة منصة سيلز فون، أرغب في تسريع تفعيل حساب ورشتي (${shopName}) المسجل بانتظار المراجعة.`
+    `مرحباً إدارة منصة مدير الورشة، أرغب في تسريع تفعيل حساب ورشتي (${shopName}) المسجل بانتظار المراجعة.`
   );
 
   const steps = [
@@ -88,7 +88,7 @@ export default function PendingApprovalScreen({ shopName, ownerName, supportPhon
             <p className="text-sm font-bold text-foreground">{shopName}</p>
             {ownerName && <p className="text-xs text-muted-foreground font-semibold">مرحباً {ownerName}</p>}
             <p className="text-sm text-muted-foreground leading-relaxed">
-              شكراً لتسجيلك في منصة سيلز فون. حساب ورشتك حالياً <span className="font-bold text-amber-600 dark:text-amber-400">قيد المراجعة والتفعيل من قبل الإدارة</span>،
+              شكراً لتسجيلك في منصة مدير الورشة. حساب ورشتك حالياً <span className="font-bold text-amber-600 dark:text-amber-400">قيد المراجعة والتفعيل من قبل الإدارة</span>،
               وسيتم إتاحة الدخول إلى لوحة تحكم ورشتك فور اعتماد الطلب.
             </p>
           </div>

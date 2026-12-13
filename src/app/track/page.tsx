@@ -8,7 +8,8 @@ import { initialShopSettings } from '@/data/initialData';
 import { searchPublicTickets } from '@/lib/db';
 import { applyThemeVars, getThemePreset } from '@/lib/theme';
 import { normalizePhoneForWhatsApp } from '@/lib/countries';
-import { Wrench, Sun, Moon, Globe, MessageCircle } from 'lucide-react';
+import { Sun, Moon, Globe, MessageCircle } from 'lucide-react';
+import BrandLogo from '@/components/BrandLogo';
 import { Toaster } from 'sonner';
 
 /**
@@ -83,14 +84,11 @@ export default function TrackPage() {
         {/* Customer-only header: shop identity (non-clickable) + theme/language toggles only */}
         <header className="sticky top-0 z-40 bg-card/90 backdrop-blur border-b border-border shadow-xs">
           <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-extrabold text-base sm:text-lg leading-tight truncate text-foreground">
-                {displayShopName}
-              </h1>
-              <p className="text-[11px] text-muted-foreground">{isEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}</p>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <BrandLogo size="md" />
+              <p className="text-[11px] text-muted-foreground truncate max-w-[180px] sm:max-w-none">
+                {displayShopName} — {isEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}
+              </p>
             </div>
             <div className="ms-auto flex items-center gap-2 shrink-0">
               <button

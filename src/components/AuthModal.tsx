@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { COUNTRIES } from '@/lib/countries';
 import { AUTH_KEY } from '@/lib/platform';
 import { supabase } from '@/lib/supabase';
+import BrandLogo from '@/components/BrandLogo';
 import {
   clearPendingRegistration,
   createWorkshopForUser,
@@ -213,7 +214,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
         finishLogin({
           name: profile.ownerName,
           email: profile.email,
-          shopName: profile.shopName || 'منصة سيلز فون',
+          shopName: profile.shopName || 'مدير الورشة',
           countryId: profile.countryId,
           role: 'superadmin',
           workshopId: profile.id,
@@ -330,16 +331,11 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-border bg-muted/40">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-lg text-foreground">
-                {mode === 'login' ? 'تسجيل الدخول للإدارة' : 'إنشاء حساب ورشة جديدة'}
-              </h3>
-              <p className="text-xs text-muted-foreground">نظام سيلز فون لإدارة مراكز الصيانة</p>
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <BrandLogo size="md" />
+            <p className="text-[11px] font-bold text-muted-foreground">
+              {mode === 'login' ? 'تسجيل الدخول للإدارة' : 'إنشاء حساب ورشة جديدة'}
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -449,7 +445,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
               <input
                 type="email"
                 required
-                placeholder="admin@salesphone.com"
+                placeholder="admin@workshopmanager.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full pl-4 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -606,7 +602,7 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
                   <Mail className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <input
                     type="email"
-                    placeholder="admin@salesphone.com"
+                    placeholder="admin@workshopmanager.com"
                     value={recoveryEmail}
                     onChange={(e) => setRecoveryEmail(e.target.value)}
                     className="w-full pl-4 pr-10 py-3 bg-background border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"

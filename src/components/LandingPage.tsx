@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useAppSettings } from '@/lib/AppSettingsContext';
+import BrandLogo from '@/components/BrandLogo';
 import { Wrench, Smartphone, Zap, BarChart3, MessageSquare, ArrowLeft, ChevronLeft, ChevronRight, CheckCircle2, Check, Lock, UserPlus, Eye, Camera, Printer, Barcode, TrendingUp, Package, MessageCircle, RotateCcw, ClipboardList, Wallet } from 'lucide-react';
 
 export const ONBOARDING_SEEN_KEY = 'salesphone_onboarding_seen_v1';
@@ -258,8 +259,8 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
   const slides = [
     {
       icon: Wrench,
-      badge: 'منصة سيلز فون',
-      title: 'أهلاً بك في منصة سيلز فون لإدارة ورش الصيانة',
+      badge: 'منصة مدير الورشة',
+      title: 'أهلاً بك في منصة مدير الورشة لإدارة ورش الصيانة',
       desc: 'نظام سحابي متكامل لإدارة التذاكر، العملاء، والأرباح من جوالك أو كمبيوترك في أي مكان.',
       bullets: ['تذاكر وعملاء ومخزون في مكان واحد', 'يعمل على الجوال والكمبيوتر بنفس التجربة', 'بيانات ورشتك محفوظة بأمان في السحابة'],
       mockup: <MockupDashboard currencySymbol={currencySymbol} />,
@@ -296,15 +297,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-card/80 backdrop-blur-md border-b border-border shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/25">
-              <Wrench className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="font-black text-xl tracking-tight text-foreground">سيلز فون <span className="text-primary font-light text-sm">للصيانة</span></h1>
-              <p className="text-xs text-muted-foreground font-medium">نظام إدارة ورش صيانة الهواتف المحمولة</p>
-            </div>
-          </div>
+          <BrandLogo size="md" />
 
           <div className="hidden md:flex items-center gap-8 text-sm font-medium text-muted-foreground">
             <a href="#features" className="hover:text-primary transition-colors">مميزات النظام</a>
@@ -435,11 +428,14 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
           ) : (
             <div className="max-w-md mx-auto bg-card rounded-[2rem] border border-border shadow-2xl p-6 sm:p-8 space-y-5 text-center animate-in fade-in zoom-in-95 duration-200">
               <div className="space-y-3">
-                <div className="w-16 h-16 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/25 mx-auto">
-                  <Wrench className="w-8 h-8" />
-                </div>
+                <img
+                  src="/logo-mark.png"
+                  alt="مدير الورشة — Workshop Manager"
+                  className="w-16 h-16 rounded-2xl bg-black object-cover shadow-lg shadow-primary/25 mx-auto"
+                />
                 <div>
-                  <h2 className="text-2xl font-black text-foreground">أهلاً بك في سيلز فون</h2>
+                  <h2 className="text-2xl font-black text-foreground">أهلاً بك في مدير الورشة</h2>
+                  <p dir="ltr" className="text-[11px] italic font-light tracking-[0.22em] uppercase text-muted-foreground mt-1">Workshop Manager</p>
                   <p className="text-sm text-muted-foreground mt-1 leading-relaxed">نظام إدارة ورش صيانة الهواتف — اختر كيف تريد المتابعة الآن</p>
                 </div>
               </div>
@@ -498,7 +494,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
       <section id="features" className="py-20 bg-muted/30 border-t border-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center space-y-3 max-w-2xl mx-auto">
-            <h2 className="text-3xl font-black tracking-tight text-foreground">لماذا يختار أصحاب الورش نظام سيلز فون؟</h2>
+            <h2 className="text-3xl font-black tracking-tight text-foreground">لماذا يختار أصحاب الورش نظام مدير الورشة؟</h2>
             <p className="text-muted-foreground text-sm">كل ما تحتاجه لإدارة ورشتك باحترافية، سرعة، ودقة مالية عالية.</p>
           </div>
 
@@ -542,13 +538,11 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
       <footer className="bg-card border-t border-border py-12 mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-right">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="font-bold text-sm">سيلز فون للصيانة</h4>
-              <p className="text-xs text-muted-foreground">جميع الحقوق محفوظة © {new Date().getFullYear()}</p>
-            </div>
+            <BrandLogo size="sm" />
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              جميع الحقوق محفوظة © {new Date().getFullYear()}<br className="sm:hidden" />
+              <span className="hidden sm:inline"> — </span>منصة مدير الورشة لإدارة مراكز الصيانة
+            </p>
           </div>
           <div className="flex items-center gap-6 text-xs text-muted-foreground">
             <a href="#" className="hover:text-primary">الشروط والأحكام</a>

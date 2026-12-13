@@ -11,6 +11,7 @@ import AuthModal, { PlatformUser } from '@/components/AuthModal';
 import SuperAdminPanel from '@/components/SuperAdminPanel';
 import PendingApprovalScreen from '@/components/PendingApprovalScreen';
 import SetNewPasswordModal from '@/components/SetNewPasswordModal';
+import BrandLogo from '@/components/BrandLogo';
 import {
   AUTH_KEY,
   SuperAdminProfile,
@@ -127,7 +128,7 @@ export default function Home() {
           ? {
               name: profile.ownerName,
               email: profile.email,
-              shopName: profile.shopName || 'منصة سيلز فون',
+              shopName: profile.shopName || 'مدير الورشة',
               countryId: profile.countryId,
               role: 'superadmin',
               workshopId: profile.id,
@@ -1099,14 +1100,11 @@ export default function Home() {
         {/* Customer-only header: shop identity (non-clickable) + theme/language toggles only */}
         <header className="sticky top-0 z-40 bg-card/90 backdrop-blur border-b border-border shadow-xs">
           <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-extrabold text-base sm:text-lg leading-tight truncate text-foreground">
-                {pubShopName}
-              </h1>
-              <p className="text-[11px] text-muted-foreground">{pubIsEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}</p>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <BrandLogo size="md" />
+              <p className="text-[11px] text-muted-foreground truncate max-w-[180px] sm:max-w-none">
+                {pubShopName} — {pubIsEn ? 'Repair status tracking' : 'نظام تتبع حالة الصيانة'}
+              </p>
             </div>
             <div className="ms-auto flex items-center gap-2 shrink-0">
               <button
@@ -1214,7 +1212,7 @@ export default function Home() {
           ? 'تم إيقاف حساب ورشتك من قبل إدارة المنصة. يرجى التواصل مع الإدارة لمعرفة التفاصيل واستعادة الحساب.'
           : 'انتهى اشتراكك، يرجى التواصل مع الإدارة للتجديد.';
     const waText = encodeURIComponent(
-      `مرحباً إدارة منصة سيلز فون، أرغب في تجديد اشتراك ورشتي (${myWorkshop.shopName}) والمتابعة معكم.`
+      `مرحباً إدارة منصة مدير الورشة، أرغب في تجديد اشتراك ورشتي (${myWorkshop.shopName}) والمتابعة معكم.`
     );
     return (
       <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
