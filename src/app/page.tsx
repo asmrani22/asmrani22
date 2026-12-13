@@ -9,10 +9,12 @@ import SuppliersTab from '@/components/SuppliersTab';
 import TechniciansTab from '@/components/TechniciansTab';
 import AuthModal, { PlatformUser } from '@/components/AuthModal';
 import SuperAdminPanel from '@/components/SuperAdminPanel';
+import PendingApprovalScreen from '@/components/PendingApprovalScreen';
 import {
   AUTH_KEY,
   SuperAdminProfile,
   WorkshopAccount,
+  WorkshopStatus,
   isSubscriptionExpired,
   loadSuperAdminProfile,
   loadWorkshops,
@@ -36,6 +38,7 @@ import {
   fetchSuppliers,
   fetchTechnicians,
   fetchTickets,
+  fetchWorkshopById,
   insertExpense,
   insertInventoryItem,
   insertSupplier,
@@ -277,6 +280,50 @@ export default function Home() {
       return;
     }
     setWorkshops(loadWorkshops());
+  };
+
+  /**
+   * Pending-screen status check: re-fetches this workshop's row from Supabase.
+   * When the admin has activated it, the fresh profile is applied everywhere,
+   * so the gate opens and the user lands in the workshop dashboard instantly.
+   */
+  const handleCheckWorkshopStatus = async (): Promise<WorkshopStatus | null> => {
+    const targetId = sbProfile?.id || currentUser?.workshopId;
+    if (targetId) {
+      const fresh = await fetchWorkshopById(targetId);
+      if (fresh) {
+        setSbProfile(fresh);
+        setWorkshops((prev) =>
+          prev.some((w) => w.id === fresh.id) ? prev.map((w) => (w.id === fresh.id ? fresh : w)) : [fresh]
+        );
+        const mapped: PlatformUser = {
+          name: fresh.ownerName,
+          email: fresh.email,
+          shopName: fresh.shopName,
+          countryId: fresh.countryId,
+          role: 'workshop',
+          workshopId: fresh.id,
+          subscriptionEndsAt: fresh.subscriptionEndsAt,
+        };
+        setCurrentUser(mapped);
+        try {
+          localStorage.setItem(AUTH_KEY, JSON.stringify(mapped));
+        } catch {
+          // ignore storage errors
+        }
+        return fresh.status;
+      }
+      return null;
+    }
+    // Local (non-Supabase) fallback: re-read the local workshop registry.
+    const local = loadWorkshops().find(
+      (w) => (currentUser?.workshopId && w.id === currentUser.workshopId) || (currentUser && w.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase())
+    );
+    if (local) {
+      setWorkshops(loadWorkshops());
+      return local.status;
+    }
+    return null;
   };
 
   const handleSaveSuperAdminProfile = async (profile: SuperAdminProfile): Promise<boolean> => {
@@ -988,6 +1035,18 @@ export default function Home() {
             setCurrentUser(user);
             if (user.countryId) setShopSettings((prev) => ({ ...prev, countryId: user.countryId }));
             setActiveTab('dashboard');
+            // Deterministically sync the Supabase profile (covers the fresh
+            // registration race where the auth event fired before the
+            // workshop row existed).
+            if (user.workshopId && user.role === 'workshop') {
+              void fetchWorkshopById(user.workshopId).then((fresh) => {
+                if (!fresh) return;
+                setSbProfile(fresh);
+                setWorkshops((prev) =>
+                  prev.some((w) => w.id === fresh.id) ? prev.map((w) => (w.id === fresh.id ? fresh : w)) : [fresh]
+                );
+              });
+            }
           }}
           onGuestLogin={handleGuestLogin}
         />
@@ -1091,8 +1150,29 @@ export default function Home() {
           (w) =>
             (currentUser.workshopId && w.id === currentUser.workshopId) ||
             w.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
-        )
+        ) ||
+        (sbProfile && sbProfile.role === 'workshop' && (!currentUser.workshopId || sbProfile.id === currentUser.workshopId)
+          ? sbProfile
+          : undefined)
       : undefined;
+
+  // Smart waiting screen for pending workshops: auto-polls Supabase every 10s
+  // (handled inside the component) + manual refresh; forwards to the
+  // dashboard automatically the moment the admin activates the account.
+  if (currentUser?.role === 'workshop' && myWorkshop && myWorkshop.status === 'pending') {
+    return (
+      <AppSettingsProvider settings={shopSettings} onUpdateSettings={setShopSettings}>
+        <PendingApprovalScreen
+          shopName={myWorkshop.shopName}
+          ownerName={myWorkshop.ownerName}
+          supportPhone={supportPhone}
+          onCheckStatus={handleCheckWorkshopStatus}
+          onLogout={handleLogout}
+        />
+        <Toaster position="top-center" richColors />
+      </AppSettingsProvider>
+    );
+  }
 
   if (currentUser?.role === 'workshop' && myWorkshop && (myWorkshop.status !== 'active' || isSubscriptionExpired(myWorkshop))) {
     const gateTitle =

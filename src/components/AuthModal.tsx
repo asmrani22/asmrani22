@@ -100,9 +100,30 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
         // without an active session (email-confirmation flows included).
         // The saved pending registration above is only a fallback that
         // completes the same upsert on first login if this attempt failed.
+        let createdWorkshop = null as Awaited<ReturnType<typeof createWorkshopForUser>>;
         if (data.user) {
-          const created = await createWorkshopForUser({ ...pending, userId: data.user.id });
-          if (created) clearPendingRegistration();
+          createdWorkshop = await createWorkshopForUser({ ...pending, userId: data.user.id });
+          if (createdWorkshop) clearPendingRegistration();
+        }
+        const created = createdWorkshop;
+        // If we already have a session (email confirmation is off), enter the
+        // smart waiting screen right away: the page resolves the pending
+        // workshop and auto-polls its status every 10 seconds until activation.
+        if (data.session && created) {
+          const userData: PlatformUser = {
+            name: created.ownerName,
+            email: created.email,
+            shopName: created.shopName,
+            countryId: created.countryId,
+            role: 'workshop',
+            workshopId: created.id,
+            subscriptionEndsAt: created.subscriptionEndsAt,
+          };
+          localStorage.setItem(AUTH_KEY, JSON.stringify(userData));
+          onLoginSuccess(userData);
+          onClose();
+          toast.info('تم إنشاء حساب ورشتك بنجاح! حسابك بانتظار التفعيل من الإدارة');
+          return;
         }
         if (data.session) {
           await supabase.auth.signOut();
@@ -136,8 +157,22 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
         return;
       }
       if (profile.status === 'pending') {
-        await supabase.auth.signOut();
-        setNotice('حسابك قيد المراجعة والتفعيل من قبل الإدارة. سيتم إتاحة الدخول فور اعتماد الطلب.');
+        // Keep the session and enter the app: the page shows the smart waiting
+        // screen, which auto-polls Supabase every 10 seconds and forwards the
+        // workshop to its dashboard the moment the admin activates it.
+        const userData: PlatformUser = {
+          name: profile.ownerName,
+          email: profile.email,
+          shopName: profile.shopName,
+          countryId: profile.countryId,
+          role: 'workshop',
+          workshopId: profile.id,
+          subscriptionEndsAt: profile.subscriptionEndsAt,
+        };
+        localStorage.setItem(AUTH_KEY, JSON.stringify(userData));
+        onLoginSuccess(userData);
+        onClose();
+        toast.info('حسابك قيد المراجعة والتفعيل من قبل الإدارة — تابع شاشة الانتظار، وسيتم تفعيلك تلقائياً');
         return;
       }
       if (profile.status === 'suspended') {
@@ -193,7 +228,8 @@ export default function AuthModal({ isOpen, mode: initialMode, onClose, onLoginS
             <h4 className="font-black text-lg text-foreground">تم استلام طلب إنشاء حسابك بنجاح ✅</h4>
             <p className="text-sm text-muted-foreground leading-relaxed">
               تم استلام طلب إنشاء حسابك بنجاح، حسابك قيد المراجعة والتفعيل من قبل الإدارة.
-              سيتم إتاحة الدخول إلى لوحة تحكم ورشتك فور اعتماد الطلب وتحديد مدة الاشتراك.
+              بعد تأكيد بريدك وتسجيل الدخول ستظهر لك شاشة انتظار ذكية تفحص حالة حسابك تلقائياً كل ١٠ ثوانٍ،
+              وسيتم توجيهك فوراً إلى لوحة تحكم ورشتك بمجرد اعتماد الطلب.
             </p>
             <button
               type="button"

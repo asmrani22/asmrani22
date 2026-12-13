@@ -87,7 +87,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, onOpenTrackin
                   className="w-full sm:w-auto flex items-center justify-center gap-3 bg-card text-foreground border border-border px-8 py-4 rounded-2xl font-bold text-base hover:bg-muted/50 transition-all shadow-sm"
                 >
                   <UserPlus className="w-5 h-5 text-primary" />
-                  ابدأ مجاناً لورشَتِك
+                  ابدأ الآن
                 </button>
               </div>
               {onGuestMode && (

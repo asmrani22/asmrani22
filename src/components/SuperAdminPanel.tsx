@@ -20,9 +20,10 @@ import {
   MessageCircle,
   RefreshCw,
   Loader2,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getCountry } from '@/lib/countries';
+import { getCountry, normalizePhoneForWhatsApp } from '@/lib/countries';
 import {
   SUBSCRIPTION_PLANS,
   SubscriptionPlan,
@@ -62,10 +63,35 @@ function remainingDays(iso: string | null): number | null {
   return diff;
 }
 
+type StatCategory = 'total' | 'pending' | 'active' | 'inactive';
+
+const CATEGORY_META: Record<StatCategory, { title: string; desc: string }> = {
+  total: { title: 'إجمالي الورش المسجلة', desc: 'جميع الورش المسجلة في المنصة بكل الحالات.' },
+  pending: { title: 'الورش قيد المراجعة', desc: 'ورش بانتظار موافقة وتفعيل الإدارة العامة — فعّلها من هنا مباشرة.' },
+  active: { title: 'الاشتراكات النشطة', desc: 'الورش ذات الاشتراكات السارية حالياً وتواريخ انتهائها.' },
+  inactive: { title: 'منتهية / موقوفة', desc: 'ورش انتهى اشتراكها أو موقوفة من الإدارة — فعّلها أو جدّد اشتراكها من هنا.' },
+};
+
 export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdminProfile, onSaveSuperAdminProfile, verifyCurrentPassword, onWorkshopUpdate, onRefreshWorkshops }: SuperAdminPanelProps) {
   const [search, setSearch] = useState('');
   const [actingId, setActingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [categoryModal, setCategoryModal] = useState<StatCategory | null>(null);
+
+  // Close the category modal with Escape and lock body scroll while it is open.
+  useEffect(() => {
+    if (!categoryModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCategoryModal(null);
+    };
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [categoryModal]);
 
   // Super admin profile & security form state
   const [profileName, setProfileName] = useState(superAdminProfile.name);
@@ -163,9 +189,13 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
     return { total: workshops.length, pending, active, expired, suspended };
   }, [workshops]);
 
+  // Main list at the bottom of the page: ACTIVE workshops only (current subscribers
+  // and their expiry dates). Other categories are reached via the clickable stat cards.
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const sorted = [...workshops].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const sorted = [...workshops]
+      .filter((w) => w.status === 'active')
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     if (!q) return sorted;
     return sorted.filter(
       (w) =>
@@ -176,6 +206,22 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
     );
   }, [workshops, search]);
 
+  // Workshops belonging to the stat-card category shown in the modal.
+  const workshopsInCategory = useMemo(() => {
+    if (!categoryModal) return [];
+    const sorted = [...workshops].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    switch (categoryModal) {
+      case 'pending':
+        return sorted.filter((w) => w.status === 'pending');
+      case 'active':
+        return sorted.filter((w) => w.status === 'active' && !isSubscriptionExpired(w));
+      case 'inactive':
+        return sorted.filter((w) => w.status === 'suspended' || (w.status === 'active' && isSubscriptionExpired(w)));
+      default:
+        return sorted;
+    }
+  }, [categoryModal, workshops]);
+
   const patchWorkshop = (id: string, patch: Partial<WorkshopAccount>) => {
     onUpdateWorkshops(workshops.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   };
@@ -184,33 +230,89 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
    * Applies a workshop patch: in Supabase mode this executes
    * supabase.from('workshops').update(...) via onWorkshopUpdate and the
    * list updates immediately on success; locally it just patches state.
+   * Returns whether the patch succeeded so callers can react (e.g. WhatsApp on activation).
    */
-  const applyWorkshopPatch = async (w: WorkshopAccount, patch: Partial<WorkshopAccount>, successMsg: string) => {
+  const applyWorkshopPatch = async (w: WorkshopAccount, patch: Partial<WorkshopAccount>, successMsg: string): Promise<boolean> => {
     if (onWorkshopUpdate) {
       setActingId(w.id);
       try {
         const ok = await onWorkshopUpdate(w.id, patch);
         if (ok) toast.success(successMsg);
+        return ok;
       } finally {
         setActingId(null);
       }
-      return;
     }
     patchWorkshop(w.id, patch);
     toast.success(successMsg);
+    return true;
+  };
+
+  // ---------- WhatsApp activation notification ----------
+  const workshopPhoneRaw = (w: WorkshopAccount) =>
+    ((w as unknown as { whatsapp?: string }).whatsapp || w.phone || '').trim();
+
+  const buildWhatsAppLink = (w: WorkshopAccount, text: string): string | null => {
+    const raw = workshopPhoneRaw(w);
+    if (!raw) return null;
+    const normalized = normalizePhoneForWhatsApp(raw, w.countryId);
+    return normalized ? `https://wa.me/${normalized}?text=${encodeURIComponent(text)}` : null;
+  };
+
+  const activationMessage = (w: WorkshopAccount, planLabel: string): string => {
+    const siteUrl = typeof window !== 'undefined' ? window.location.origin : '';
+    return `مرحباً ${w.ownerName}، يسعدنا إخبارك بأنه تم تفعيل حساب ورشتك (${w.shopName}) بنجاح! مدة الاشتراك: ${planLabel}. يمكنك تسجيل الدخول الآن والبدء في العمل عبر الرابط: ${siteUrl}.`;
+  };
+
+  const openWhatsAppLink = (link: string) => {
+    const win = window.open(link, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      // Popup blocked: keep a direct button in the toast so the admin can open it.
+      toast.success('تم تجهيز رسالة واتساب التفعيل — افتحها الآن من الزر التالي:', {
+        action: {
+          label: 'فتح واتساب',
+          onClick: () => {
+            window.open(link, '_blank', 'noopener,noreferrer');
+          },
+        },
+      });
+    }
+  };
+
+  /** Manual "إشعار واتساب" button: sends the activation message to the workshop owner. */
+  const handleSendWhatsApp = (w: WorkshopAccount) => {
+    const link = buildWhatsAppLink(w, activationMessage(w, w.planLabel || 'تجريبي 7 أيام'));
+    if (!link) {
+      toast.error(`لا يوجد رقم واتساب مسجل لورشة «${w.shopName}»`);
+      return;
+    }
+    openWhatsAppLink(link);
+  };
+
+  /** Auto-opens WhatsApp right after an approval/activation succeeds. */
+  const openActivationWhatsApp = (w: WorkshopAccount, planLabel: string) => {
+    const link = buildWhatsAppLink(w, activationMessage(w, planLabel));
+    if (!link) {
+      toast.info(`تم تفعيل ورشة «${w.shopName}» — لا يوجد رقم واتساب مسجل لديها لإرسال إشعار التفعيل`);
+      return;
+    }
+    openWhatsAppLink(link);
   };
 
   const handleApprove = async (w: WorkshopAccount) => {
     const needsTrial = !w.subscriptionEndsAt || isSubscriptionExpired(w);
-    await applyWorkshopPatch(
+    const planLabel = needsTrial ? 'تجريبي 7 أيام' : w.planLabel;
+    const ok = await applyWorkshopPatch(
       w,
       {
         status: 'active',
         subscriptionEndsAt: needsTrial ? addDaysISO(7) : w.subscriptionEndsAt,
-        planLabel: needsTrial ? 'تجريبي 7 أيام' : w.planLabel,
+        planLabel,
       },
       `تمت الموافقة على ورشة «${w.shopName}» وتفعيل حسابها بنجاح`
     );
+    // Immediately after the workshop becomes active in Supabase, notify its owner on WhatsApp.
+    if (ok) openActivationWhatsApp(w, planLabel);
   };
 
   const handleToggleSuspend = async (w: WorkshopAccount) => {
@@ -294,7 +396,9 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
     );
   };
 
-  const actionsFor = (w: WorkshopAccount) => (
+  const actionsFor = (w: WorkshopAccount) => {
+    const hasPhone = !!workshopPhoneRaw(w);
+    return (
     <div className="flex flex-wrap items-center gap-1.5">
       {w.status === 'pending' && (
         <button
@@ -329,6 +433,16 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
           تفعيل الحساب
         </button>
       )}
+      <button
+        type="button"
+        onClick={() => handleSendWhatsApp(w)}
+        disabled={actingId === w.id || !hasPhone}
+        title={hasPhone ? 'إرسال إشعار واتساب لصاحب الورشة' : 'لا يوجد رقم واتساب مسجل لهذه الورشة'}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 text-[11px] font-bold hover:bg-emerald-100 transition-all disabled:opacity-50 disabled:pointer-events-none"
+      >
+        <MessageCircle className="w-3.5 h-3.5" />
+        إشعار واتساب
+      </button>
       <select
         value=""
         disabled={actingId === w.id}
@@ -349,13 +463,14 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
         ))}
       </select>
     </div>
-  );
+    );
+  };
 
-  const statCards = [
-    { label: 'إجمالي الورش المسجلة', value: stats.total, icon: Building2, color: 'text-primary bg-primary/10' },
-    { label: 'قيد المراجعة', value: stats.pending, icon: Hourglass, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40' },
-    { label: 'اشتراكات نشطة', value: stats.active, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' },
-    { label: 'منتهية / موقوفة', value: stats.expired + stats.suspended, icon: AlertTriangle, color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/40' },
+  const statCards: { key: StatCategory; label: string; value: number; icon: typeof Building2; color: string }[] = [
+    { key: 'total', label: 'إجمالي الورش المسجلة', value: stats.total, icon: Building2, color: 'text-primary bg-primary/10' },
+    { key: 'pending', label: 'قيد المراجعة', value: stats.pending, icon: Hourglass, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40' },
+    { key: 'active', label: 'اشتراكات نشطة', value: stats.active, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' },
+    { key: 'inactive', label: 'منتهية / موقوفة', value: stats.expired + stats.suspended, icon: AlertTriangle, color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/40' },
   ];
 
   return (
@@ -390,18 +505,25 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
         </button>
       </div>
 
-      {/* Stats */}
+      {/* Stats — clickable: each card opens a modal with only its category's workshops */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((card) => (
-          <div key={card.label} className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center gap-3">
+          <button
+            key={card.key}
+            type="button"
+            onClick={() => setCategoryModal(card.key)}
+            title={`عرض قائمة «${card.label}»`}
+            className="bg-card rounded-3xl p-5 border border-border shadow-xs flex items-center gap-3 text-right cursor-pointer hover:shadow-lg hover:ring-2 hover:ring-primary/40 active:scale-[0.98] transition-all focus:outline-none focus:ring-2 focus:ring-ring"
+          >
             <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${card.color}`}>
               <card.icon className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-muted-foreground truncate">{card.label}</p>
               <h3 className="text-2xl font-black text-foreground font-mono">{card.value}</h3>
+              <p className="text-[10px] font-bold text-primary">اضغط لعرض القائمة</p>
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -543,13 +665,27 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
         </p>
       </div>
 
-      {/* Workshops table (desktop) + cards (mobile) */}
+      {/* Active workshops only (desktop table + mobile cards) */}
       <div className="bg-card rounded-3xl border border-border shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="font-black text-foreground flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              الورش النشطة
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
+              المشتركون الحاليون في المنصة وتواريخ انتهاء اشتراكاتهم — لعرض باقي الفئات (قيد المراجعة / منتهية / موقوفة) اضغط على البطاقات الإحصائية في الأعلى.
+            </p>
+          </div>
+          <span className="px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 text-xs font-bold whitespace-nowrap">
+            {filtered.length} ورشة نشطة
+          </span>
+        </div>
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-14 text-muted-foreground px-4 text-center">
             <Building2 className="w-10 h-10 text-muted-foreground/40" />
-            <p className="font-bold text-base">لا توجد ورش مسجلة مطابقة لبحثك</p>
-            <p className="text-xs">ستظهر هنا جميع الورش فور تسجيلها في المنصة بانتظار المراجعة.</p>
+            <p className="font-bold text-base">لا توجد ورش نشطة حالياً مطابقة لبحثك</p>
+            <p className="text-xs leading-relaxed">تظهر هنا الورش المشتركة حالياً فقط. لعرض ورش «قيد المراجعة» أو «منتهية / موقوفة» اضغط على البطاقات الإحصائية في أعلى الصفحة.</p>
           </div>
         ) : (
           <>
@@ -615,6 +751,90 @@ export default function SuperAdminPanel({ workshops, onUpdateWorkshops, superAdm
           </>
         )}
       </div>
+
+      {/* Category modal: opened from the clickable stat cards; shows ONLY that
+          category's workshops with all quick admin controls, without scrolling down. */}
+      {categoryModal && (
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4" dir="rtl" role="dialog" aria-modal="true" aria-label={CATEGORY_META[categoryModal].title}>
+          <button
+            type="button"
+            aria-label="إغلاق النافذة"
+            onClick={() => setCategoryModal(null)}
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-default"
+          />
+          <div className="relative bg-card w-full max-w-3xl max-h-[92dvh] sm:max-h-[85vh] rounded-t-3xl sm:rounded-3xl border border-border shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="font-black text-lg text-foreground flex flex-wrap items-center gap-2">
+                  {CATEGORY_META[categoryModal].title}
+                  <span className="px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 text-[11px] font-bold">
+                    {workshopsInCategory.length} ورشة
+                  </span>
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{CATEGORY_META[categoryModal].desc}</p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onRefreshWorkshops && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefresh()}
+                    disabled={refreshing}
+                    title="تحديث القائمة من قاعدة البيانات"
+                    className="p-2 rounded-xl bg-muted text-foreground hover:bg-muted/70 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCategoryModal(null)}
+                  aria-label="إغلاق"
+                  className="p-2 rounded-xl bg-muted text-muted-foreground hover:text-foreground transition-all"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-y-auto p-4 space-y-3">
+              {workshopsInCategory.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground px-4 text-center">
+                  <Building2 className="w-10 h-10 text-muted-foreground/40" />
+                  <p className="font-bold text-base">لا توجد ورش في هذه الفئة حالياً</p>
+                  <p className="text-xs">ستظهر هنا الورش التابعة لفئة «{CATEGORY_META[categoryModal].title}» فور وجودها.</p>
+                </div>
+              ) : (
+                workshopsInCategory.map((w) => (
+                  <div key={w.id} className="rounded-2xl border border-border bg-background/60 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-extrabold text-foreground text-sm truncate">{w.shopName}</div>
+                      {statusBadge(w)}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <p>المالك: <span className="font-bold text-foreground">{w.ownerName}</span></p>
+                      <p dir="ltr" className="text-left font-mono truncate">{w.email}</p>
+                      <p>
+                        {getCountry(w.countryId).nameAr} ·{' '}
+                        {workshopPhoneRaw(w) ? <span dir="ltr" className="font-mono">{workshopPhoneRaw(w)}</span> : 'بدون هاتف'}
+                      </p>
+                      <p>تسجيل: <span className="font-mono">{formatDate(w.createdAt)}</span></p>
+                    </div>
+                    <div className="text-xs border-t border-border/60 pt-2">{subscriptionCell(w)}</div>
+                    {actionsFor(w)}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="px-5 py-3 border-t border-border shrink-0">
+              <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                تُحفظ كل التعديلات (موافقة وتفعيل، تمديد الاشتراك، إيقاف الحساب) مباشرة في قاعدة البيانات وتظهر هنا فوراً.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
