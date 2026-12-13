@@ -15,6 +15,8 @@ import {
   Loader2,
   Lock,
   PenLine,
+  Search,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getCountry } from '@/lib/countries';
@@ -53,6 +55,8 @@ const COMMUNITY_CATEGORIES = [
     chipClass: 'bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-900',
   },
 ];
+
+const QUICK_FILTERS = ['الكل', 'حلول أعطال الهاردوير', 'تجارب التعامل مع العملاء', 'نصائح عامة'];
 
 const RATING_LABELS: Record<number, string> = {
   1: 'ضعيف',
@@ -136,6 +140,8 @@ export default function CommunityTab({
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [likingPostId, setLikingPostId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState('الكل');
 
   const loadCommunityData = async (showRefresh = false) => {
     if (showRefresh) {
@@ -183,6 +189,34 @@ export default function CommunityTab({
     [reviews]
   );
 
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+
+  const filteredPosts = useMemo(
+    () =>
+      posts.filter((post) => {
+        if (activeCategoryFilter !== 'الكل' && post.category !== activeCategoryFilter) return false;
+        if (!normalizedSearchQuery) return true;
+        return [post.content, post.authorName, post.shopName, post.category].some((field) =>
+          (field || '').toLowerCase().includes(normalizedSearchQuery)
+        );
+      }),
+    [posts, activeCategoryFilter, normalizedSearchQuery]
+  );
+
+  const filteredReviews = useMemo(
+    () =>
+      reviews.filter((review) => {
+        if (!normalizedSearchQuery) return true;
+        return [review.reviewText, review.authorName, review.shopName].some((field) =>
+          (field || '').toLowerCase().includes(normalizedSearchQuery)
+        );
+      }),
+    [reviews, normalizedSearchQuery]
+  );
+
+  const isFiltering = normalizedSearchQuery !== '' || activeCategoryFilter !== 'الكل';
+  const activeResultCount = activeSubTab === 'posts' ? filteredPosts.length : filteredReviews.length;
+
   const blockedForGuest = (): boolean => {
     if (!isGuestMode) return false;
     onBeforeGuestAction?.();
@@ -196,22 +230,30 @@ export default function CommunityTab({
       toast.error('يرجى كتابة نص المشاركة أولاً');
       return;
     }
+    if (!myWorkshopId) {
+      toast.error('تعذّر تحديد ورشتك حالياً. سجّل الدخول بحساب ورشة لنشر مشاركتك في المجتمع');
+      return;
+    }
     setPublishingPost(true);
     try {
-      const created = await insertCommunityPost({
-        workshopId: myWorkshopId || null,
+      const result = await insertCommunityPost({
+        workshopId: myWorkshopId,
         authorName: authorName || 'صاحب ورشة',
         shopName: shopName || 'ورشة',
-        countryId,
-        category: postCategory,
+        countryId: countryId || 'SA',
+        category: postCategory || 'نصائح عامة',
         content,
       });
-      if (!created) {
-        toast.error('تعذّر نشر المشاركة حالياً. تأكد من اتصالك وحاول مجدداً');
+      if (!result.data) {
+        toast.error(
+          result.error
+            ? `تعذّر نشر المشاركة حالياً: ${result.error}`
+            : 'تعذّر نشر المشاركة حالياً. تأكد من اتصالك وحاول مجدداً'
+        );
         return;
       }
-      setPosts((prev) => [created, ...prev]);
       setPostContent('');
+      await loadCommunityData(true);
       toast.success('تم نشر مشاركتك في مجتمع الورش بنجاح');
     } finally {
       setPublishingPost(false);
@@ -252,23 +294,31 @@ export default function CommunityTab({
       toast.error('يرجى اختيار تقييمك بالنجوم أولاً');
       return;
     }
+    if (!myWorkshopId) {
+      toast.error('تعذّر تحديد ورشتك حالياً. سجّل الدخول بحساب ورشة لإرسال تقييمك');
+      return;
+    }
     setSubmittingReview(true);
     try {
-      const created = await insertAppReview({
-        workshopId: myWorkshopId || null,
+      const result = await insertAppReview({
+        workshopId: myWorkshopId,
         authorName: authorName || 'صاحب ورشة',
         shopName: shopName || 'ورشة',
-        countryId,
+        countryId: countryId || 'SA',
         rating: myRating,
         reviewText: reviewText.trim(),
       });
-      if (!created) {
-        toast.error('تعذّر إرسال تقييمك حالياً. تأكد من اتصالك وحاول مجدداً');
+      if (!result.data) {
+        toast.error(
+          result.error
+            ? `تعذّر إرسال تقييمك حالياً: ${result.error}`
+            : 'تعذّر إرسال تقييمك حالياً. تأكد من اتصالك وحاول مجدداً'
+        );
         return;
       }
-      setReviews((prev) => [created, ...prev]);
       setMyRating(0);
       setReviewText('');
+      await loadCommunityData(true);
       toast.success('شكراً لك! تم إرسال تقييمك بنجاح');
     } finally {
       setSubmittingReview(false);
@@ -544,16 +594,35 @@ export default function CommunityTab({
         </div>
       </div>
 
-      {posts.length === 0 ? (
-        <div className="space-y-2 rounded-3xl border border-border bg-card p-8 text-center shadow-xs">
-          <MessagesSquare className="mx-auto h-10 w-10 text-muted-foreground/50" />
-          <p className="font-black text-foreground">لا توجد مشاركات بعد</p>
-          <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
-            كن أول من يشارك تجربته مع أصحاب الورش أو يسأل عن حل لعطل واجهه في ورشته.
-          </p>
-        </div>
+      {filteredPosts.length === 0 ? (
+        isFiltering ? (
+          <div className="space-y-3 rounded-3xl border border-border bg-card p-8 text-center shadow-xs">
+            <Search className="mx-auto h-10 w-10 text-muted-foreground/50" />
+            <p className="font-black text-foreground">
+              لا توجد تجارب مسجلة لهذا الهاتف بعد — كن أول من يشارك تجربته!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveCategoryFilter('الكل');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow transition-all hover:opacity-95 active:scale-95"
+            >
+              عرض جميع المشاركات
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2 rounded-3xl border border-border bg-card p-8 text-center shadow-xs">
+            <MessagesSquare className="mx-auto h-10 w-10 text-muted-foreground/50" />
+            <p className="font-black text-foreground">لا توجد مشاركات بعد</p>
+            <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              كن أول من يشارك تجربته مع أصحاب الورش أو يسأل عن حل لعطل واجهه في ورشته.
+            </p>
+          </div>
+        )
       ) : (
-        posts.map((post) => {
+        filteredPosts.map((post) => {
           const liked = isLikedByMe(post.id);
           return (
             <article
@@ -706,16 +775,35 @@ export default function CommunityTab({
         </div>
       </div>
 
-      {reviews.length === 0 ? (
-        <div className="space-y-2 rounded-3xl border border-border bg-card p-8 text-center shadow-xs">
-          <Star className="mx-auto h-10 w-10 text-muted-foreground/50" />
-          <p className="font-black text-foreground">لا توجد تقييمات بعد</p>
-          <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
-            كن أول من يقيّم تطبيق مدير الورشة ويشارك رأيه أو اقتراحه لتطوير المنصة.
-          </p>
-        </div>
+      {filteredReviews.length === 0 ? (
+        isFiltering ? (
+          <div className="space-y-3 rounded-3xl border border-border bg-card p-8 text-center shadow-xs">
+            <Search className="mx-auto h-10 w-10 text-muted-foreground/50" />
+            <p className="font-black text-foreground">
+              لا توجد تجارب مسجلة لهذا الهاتف بعد — كن أول من يشارك تجربته!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveCategoryFilter('الكل');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow transition-all hover:opacity-95 active:scale-95"
+            >
+              عرض جميع الآراء
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2 rounded-3xl border border-border bg-card p-8 text-center shadow-xs">
+            <Star className="mx-auto h-10 w-10 text-muted-foreground/50" />
+            <p className="font-black text-foreground">لا توجد تقييمات بعد</p>
+            <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              كن أول من يقيّم تطبيق مدير الورشة ويشارك رأيه أو اقتراحه لتطوير المنصة.
+            </p>
+          </div>
+        )
       ) : (
-        reviews.map((review) => (
+        filteredReviews.map((review) => (
           <article
             key={review.id}
             className="space-y-3 rounded-3xl border border-border bg-card p-5 shadow-xs"
@@ -807,6 +895,55 @@ export default function CommunityTab({
           <Star className="h-4 w-4 shrink-0" />
           آراؤكم وتقييمكم لتطبيق مدير الورشة
         </button>
+      </div>
+
+      <div className="space-y-3 rounded-3xl border border-border bg-card p-4 shadow-xs sm:p-5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="ابحث باسم الهاتف، الموديل، أو نوع العطل (مثال: Samsung A32، iPhone 13، شحن)..."
+            aria-label="بحث في مجتمع الورش والآراء"
+            className="w-full rounded-2xl border border-input bg-background px-11 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveCategoryFilter('الكل');
+              }}
+              aria-label="مسح البحث"
+              title="مسح البحث"
+              className="absolute left-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground transition-all hover:bg-muted/70 hover:text-foreground active:scale-95"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {QUICK_FILTERS.map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              onClick={() => setActiveCategoryFilter(filter)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                activeCategoryFilter === filter
+                  ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                  : 'border-border bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              {filter}
+            </button>
+          ))}
+          {isFiltering && (
+            <span className="ms-auto text-xs font-bold text-primary">
+              تم العثور على {activeResultCount} تجارب مطابقة
+            </span>
+          )}
+        </div>
       </div>
 
       {loading ? (

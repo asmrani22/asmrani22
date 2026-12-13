@@ -133,6 +133,71 @@ async function upsertRow(table: string, payload: Row, onConflict: string): Promi
   return null;
 }
 
+async function upsertRowDetailed(
+  table: string,
+  payload: Row,
+  onConflict: string
+): Promise<{ data: Row | null; error?: string }> {
+  const current = stripUndefined({ ...payload });
+  let lastError = 'Unknown error';
+  for (let i = 0; i < 30; i++) {
+    const res = await supabase.from(table).upsert(current, { onConflict }).select().maybeSingle();
+    if (!res.error) return { data: res.data as Row | null };
+    lastError = res.error.message;
+    const col = extractMissingColumn(res.error);
+    if (col && col in current) {
+      delete current[col];
+      continue;
+    }
+    console.error(`[db] upsert into ${table} failed:`, res.error.message);
+    return { data: null, error: res.error.message };
+  }
+  return { data: null, error: lastError };
+}
+
+async function updateRowDetailed(
+  table: string,
+  id: string,
+  payload: Row
+): Promise<{ data: Row | null; error?: string }> {
+  const current = stripUndefined({ ...payload });
+  let lastError = 'Unknown error';
+  for (let i = 0; i < 30; i++) {
+    const res = await supabase.from(table).update(current).eq('id', id).select().maybeSingle();
+    if (!res.error) return { data: res.data as Row | null };
+    lastError = res.error.message;
+    const col = extractMissingColumn(res.error);
+    if (col && col in current) {
+      delete current[col];
+      continue;
+    }
+    console.error(`[db] update ${table} failed:`, res.error.message);
+    return { data: null, error: res.error.message };
+  }
+  return { data: null, error: lastError };
+}
+
+async function insertRowDetailed(
+  table: string,
+  payload: Row
+): Promise<{ data: Row | null; error?: string }> {
+  const current = stripUndefined({ ...payload });
+  let lastError = 'Unknown error';
+  for (let i = 0; i < 30; i++) {
+    const res = await supabase.from(table).insert(current).select().single();
+    if (!res.error) return { data: res.data as Row };
+    lastError = res.error.message;
+    const col = extractMissingColumn(res.error);
+    if (col && col in current) {
+      delete current[col];
+      continue;
+    }
+    console.error(`[db] insert into ${table} failed:`, res.error.message);
+    return { data: null, error: res.error.message };
+  }
+  return { data: null, error: lastError };
+}
+
 async function deleteRowById(table: string, id: string): Promise<boolean> {
   const res = await supabase.from(table).delete().eq('id', id);
   if (res.error) {
@@ -509,16 +574,18 @@ export async function insertCommunityPost(input: {
   countryId: string;
   category: string;
   content: string;
-}): Promise<CommunityPost | null> {
-  const row = await insertRow('community_posts', {
-    workshop_id: input.workshopId,
-    author_name: input.authorName,
-    shop_name: input.shopName,
-    country_id: input.countryId,
-    category: input.category,
-    content: input.content,
+}): Promise<{ data: CommunityPost | null; error?: string }> {
+  const result = await insertRowDetailed('community_posts', {
+    workshop_id: input.workshopId || null,
+    author_name: input.authorName?.trim() || 'صاحب ورشة',
+    shop_name: input.shopName?.trim() || 'ورشة',
+    country_id: input.countryId || 'SA',
+    category: input.category?.trim() || 'نصائح عامة',
+    content: input.content?.trim() || '',
+    admin_reply: null,
+    admin_reply_at: null,
   });
-  return row ? rowToCommunityPost(row) : null;
+  return { data: result.data ? rowToCommunityPost(result.data) : null, error: result.error };
 }
 
 export async function setCommunityPostLiked(
@@ -584,16 +651,18 @@ export async function insertAppReview(input: {
   countryId: string;
   rating: number;
   reviewText: string;
-}): Promise<AppReview | null> {
-  const row = await insertRow('app_reviews', {
-    workshop_id: input.workshopId,
-    author_name: input.authorName,
-    shop_name: input.shopName,
-    country_id: input.countryId,
-    rating: Math.min(5, Math.max(1, Math.round(input.rating))),
-    review_text: input.reviewText,
+}): Promise<{ data: AppReview | null; error?: string }> {
+  const result = await insertRowDetailed('app_reviews', {
+    workshop_id: input.workshopId || null,
+    author_name: input.authorName?.trim() || 'صاحب ورشة',
+    shop_name: input.shopName?.trim() || 'ورشة',
+    country_id: input.countryId || 'SA',
+    rating: Math.min(5, Math.max(1, Math.round(input.rating || 5))),
+    review_text: input.reviewText?.trim() || '',
+    admin_reply: null,
+    admin_reply_at: null,
   });
-  return row ? rowToAppReview(row) : null;
+  return { data: result.data ? rowToAppReview(result.data) : null, error: result.error };
 }
 
 export async function saveAppReviewAdminReply(
@@ -973,16 +1042,26 @@ export async function fetchShopSettingsRow(workshopId: string): Promise<Row | nu
   return (res.data as Row) || null;
 }
 
-export async function saveShopSettingsRow(workshopId: string, settings: ShopSettings): Promise<boolean> {
-  const row = await upsertRow(
+export interface SaveSettingsResult {
+  ok: boolean;
+  error?: string;
+}
+
+export async function saveShopSettingsRow(
+  workshopId: string,
+  settings: ShopSettings
+): Promise<SaveSettingsResult> {
+  const country = getCountry(settings.countryId || 'SA');
+
+  const upserted = await upsertRowDetailed(
     'shop_settings',
     {
       workshop_id: workshopId,
-      shop_name: settings.shopName,
-      shop_phone: settings.shopPhone,
-      shop_address: settings.shopAddress,
+      shop_name: settings.shopName || '',
+      shop_phone: settings.shopPhone || '',
+      shop_address: settings.shopAddress || '',
       tax_number: settings.taxNumber || null,
-      receipt_note: settings.receiptNote,
+      receipt_note: settings.receiptNote || '',
       country_id: settings.countryId || 'SA',
       language: settings.language || 'ar',
       theme_preset: settings.themePreset || null,
@@ -993,5 +1072,19 @@ export async function saveShopSettingsRow(workshopId: string, settings: ShopSett
     },
     'workshop_id'
   );
-  return !!row;
+  if (upserted.error) return { ok: false, error: upserted.error };
+
+  const whatsappDigits = (settings.shopPhone || '').replace(/[^0-9]/g, '');
+  const synced = await updateRowDetailed('workshops', workshopId, {
+    shop_name: settings.shopName || '',
+    workshop_name: settings.shopName || '',
+    phone: settings.shopPhone || '',
+    whatsapp: whatsappDigits,
+    whatsapp_code: country.phoneCode,
+    country: settings.countryId || 'SA',
+    currency: country.currencyCode,
+  });
+  if (synced.error) return { ok: false, error: synced.error };
+
+  return { ok: true };
 }

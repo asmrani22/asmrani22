@@ -10,6 +10,8 @@ import { downloadFullWorkshopBackup, deriveWorkshopCustomers } from '@/lib/expor
 interface SettingsTabProps {
   shopSettings: ShopSettings;
   onUpdateSettings: (newSettings: ShopSettings) => void;
+  /** Persists settings to Supabase (shop_settings upsert + workshops sync). Returns false on failure (detailed error toast already shown). */
+  onSaveSettings?: (settings: ShopSettings) => Promise<boolean>;
   /** Workshop owners only: changes the password of their own workshop account. */
   onChangePassword?: (currentPassword: string, newPassword: string) => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
   /** Current workshop data used to build the full backup file. */
@@ -26,6 +28,7 @@ interface SettingsTabProps {
 export default function SettingsTab({
   shopSettings,
   onUpdateSettings,
+  onSaveSettings,
   onChangePassword,
   tickets = [],
   inventory = [],
@@ -37,6 +40,7 @@ export default function SettingsTab({
 }: SettingsTabProps) {
   const [formData, setFormData] = useState<ShopSettings>(shopSettings);
   const [saved, setSaved] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -92,9 +96,15 @@ export default function SettingsTab({
     onUpdateSettings(next);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateSettings(formData);
+    if (onSaveSettings) {
+      setSavingSettings(true);
+      const ok = await onSaveSettings(formData);
+      setSavingSettings(false);
+      if (!ok) return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   };
@@ -211,10 +221,11 @@ export default function SettingsTab({
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="flex items-center gap-2 bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium text-sm hover:opacity-90 transition-all shadow-sm"
+            disabled={savingSettings}
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium text-sm hover:opacity-90 transition-all shadow-sm disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            {t('common.save')}
+            {savingSettings ? (language === 'en' ? 'Saving…' : 'جارٍ الحفظ…') : t('common.save')}
           </button>
         </div>
       </form>

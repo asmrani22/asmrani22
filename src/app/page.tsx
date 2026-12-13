@@ -733,6 +733,55 @@ export default function Home() {
     }
   }, []);
 
+  // Reflect saved shop settings on the workshop profile so the TopNavbar,
+  // invoices and WhatsApp links update immediately (no reload needed).
+  const syncProfileFromSettings = (settings: ShopSettings) => {
+    const countryId = settings.countryId || 'SA';
+    const whatsapp = normalizePhoneForWhatsApp(settings.shopPhone, countryId);
+    const currencyCode = getCountry(countryId).currencyCode;
+    setSbProfile((prev) => {
+      if (!prev) return prev;
+      if (
+        prev.shopName === settings.shopName &&
+        prev.phone === settings.shopPhone &&
+        prev.whatsapp === whatsapp &&
+        prev.countryId === countryId &&
+        prev.currencyCode === currencyCode
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        shopName: settings.shopName,
+        phone: settings.shopPhone,
+        whatsapp,
+        countryId,
+        currencyCode,
+      };
+    });
+    setWorkshops((prev) =>
+      prev.map((w) =>
+        w.id === sbProfile?.id &&
+        (w.shopName !== settings.shopName || w.phone !== settings.shopPhone || w.countryId !== countryId)
+          ? { ...w, shopName: settings.shopName, phone: settings.shopPhone, countryId }
+          : w
+      )
+    );
+  };
+
+  // Explicit "حفظ الإعدادات" action: upserts shop_settings (onConflict
+  // workshop_id) and syncs the workshops row; shows the real DB error.
+  const handleSaveSettingsExplicit = async (settings: ShopSettings): Promise<boolean> => {
+    if (!isSupabaseMode || !sbProfile) return true;
+    const result = await saveShopSettingsRow(sbProfile.id, settings);
+    if (!result.ok) {
+      toast.error(`تعذّر حفظ الإعدادات في قاعدة البيانات: ${result.error || 'خطأ غير معروف'}`);
+      return false;
+    }
+    syncProfileFromSettings(settings);
+    return true;
+  };
+
   // Persistence: Supabase mode writes to the database; guest/landing mode
   // keeps the previous localStorage behavior (demo data on this device only).
   useEffect(() => {
@@ -754,8 +803,12 @@ export default function Home() {
     if (isSupabaseMode && sbProfile) {
       if (settingsHydratedForRef.current !== sbProfile.id) return;
       const timer = setTimeout(() => {
-        void saveShopSettingsRow(sbProfile.id, shopSettings).then((ok) => {
-          if (!ok) toast.error('تعذّر حفظ الإعدادات في قاعدة البيانات. ستتم إعادة المحاولة عند التعديل التالي.', { id: 'settings-save-error' });
+        void saveShopSettingsRow(sbProfile.id, shopSettings).then((result) => {
+          if (!result.ok) {
+            toast.error(`تعذّر حفظ الإعدادات في قاعدة البيانات: ${result.error || 'خطأ غير معروف'}`, { id: 'settings-save-error' });
+          } else {
+            syncProfileFromSettings(shopSettings);
+          }
         });
       }, 400);
       return () => clearTimeout(timer);
@@ -1544,6 +1597,7 @@ export default function Home() {
         <SettingsTab
           shopSettings={shopSettings}
           onUpdateSettings={handleUpdateSettings}
+          onSaveSettings={handleSaveSettingsExplicit}
           onChangePassword={currentUser?.role === 'workshop' ? handleChangeWorkshopPassword : undefined}
           tickets={tickets}
           inventory={inventory}
